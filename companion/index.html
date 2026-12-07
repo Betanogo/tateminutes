@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TateMinutes for Claude</title>
+<meta name="claude:search" content="A companion page for the TateMinutes meeting-minutes app. You drop in a meeting package file (transcript, candidate screenshots and the company's minutes template), Claude writes the minutes with your Claude account, and you copy the result back into the app. Green and white, one calm column like a form.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet work tool, the sister of the TateMinutes app.
+   IDEA: a minutes clipboard — package in, finished minutes out.
+   PICTURE: the working form itself: drop zone, frame strip, then the drafted document.
+   COLOUR and TYPE: TateMinutes green on white / deep green-black at night; IBM Plex Sans KR.
+   LAYOUT: one column, max 820px, steps top to bottom. */
+:root{color-scheme:light dark;--bg:light-dark(#F3F5F4,#0F1413);--card:light-dark(#fff,#161C1B);--ink:light-dark(#151B1A,#E5ECEA);--muted:light-dark(#56615E,#A1ADA9);--line:light-dark(#D9E0DD,#26302E);--acc:light-dark(#0E6B58,#5FD3B6);--acc-ink:light-dark(#fff,#06201A);--soft:light-dark(#DDEFE9,#183A33);--bad:light-dark(#C2321F,#FF8B7A)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:820px;margin:0 auto;padding:clamp(20px,4vw,44px) max(4vw,16px) 60px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--acc);display:grid;place-items:center;flex:none}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.1;margin:0;text-wrap:balance}
+.lead{color:var(--muted);margin:6px 0 24px;max-width:62ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--soft);color:var(--acc);font-weight:700;font-size:13px;margin-right:8px}
+h2{font-size:17px;margin:0 0 12px;display:flex;align-items:center}
+.drop{display:flex;flex-direction:column;align-items:center;gap:6px;border:2px dashed var(--line);border-radius:12px;padding:30px 16px;text-align:center;cursor:pointer}
+.drop.over{border-color:var(--acc);background:var(--soft)}
+.muted{color:var(--muted)}.small{font-size:13.5px}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scroll-snap-type:x mandatory}
+.strip figure{margin:0;flex:none;width:150px;scroll-snap-align:start}
+.strip img{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:7px;border:1px solid var(--line);display:block}
+.strip figcaption{font:12px "IBM Plex Mono",monospace;color:var(--muted);margin-top:3px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.meta{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.chip{font-size:13px;background:var(--soft);color:var(--acc);border-radius:999px;padding:2px 10px}
+.status{font-size:14px;color:var(--muted);min-height:1.6em}
+.status.err{color:var(--bad)}
+.doc{border-top:2px solid var(--ink);margin-top:12px;padding-top:12px}
+.doc h3{font-size:22px;margin:0 0 8px}
+.doc h4{font-size:17px;margin:20px 0 6px;padding-bottom:3px;border-bottom:1px solid var(--line)}
+.doc p,.doc li{margin:4px 0}
+.doc .shot{display:block;font:13px "IBM Plex Mono",monospace;background:var(--soft);color:var(--acc);border-radius:7px;padding:6px 10px;margin:8px 0}
+.doc table{border-collapse:collapse;width:100%;font-size:14px}.doc td,.doc th{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.scroll{overflow-x:auto}
+pre{white-space:pre-wrap;font:13px/1.5 "IBM Plex Mono",monospace;max-height:280px;overflow:auto;background:var(--bg);padding:10px;border-radius:8px}
+</style>
+<div class="wrap">
+  <div class="top"><span class="logo"><svg width="20" height="20" viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><rect x="7" y="7" width="12" height="8" rx="1.6" stroke-width="2"/><path d="M7 19.5h18M7 23.5h12"/></svg></span><h1>TateMinutes for Claude</h1></div>
+  <p class="lead">TateMinutes 앱에서 받은 회의 패키지를 넣으면, Claude가 Tate 님의 Claude 계정으로 그 회사·프로젝트 양식대로 회의록을 써요. 결과를 복사해서 앱에 붙여넣으면 끝이에요.</p>
+
+  <section class="card"><h2><span class="n">1</span>회의 패키지 넣기</h2>
+    <label class="drop" id="drop" tabindex="0"><input type="file" id="file" accept=".json,application/json" hidden>
+      <b>.tateminutes.json 파일 선택</b><span class="small muted">앱의 "Claude 구독으로 만들기"를 누르면 저장되는 파일</span></label>
+    <div id="pkgInfo" hidden></div>
+  </section>
+
+  <section class="card"><h2><span class="n">2</span>회의록 만들기</h2>
+    <div class="row"><button class="btn pri" id="go" disabled>회의록 만들기</button><button class="btn" id="stop" hidden>멈추기</button></div>
+    <p class="status" id="status" role="status">패키지를 먼저 넣어 주세요.</p>
+    <div id="preview"></div>
+  </section>
+
+  <section class="card"><h2><span class="n">3</span>앱으로 돌려보내기</h2>
+    <div class="row"><button class="btn pri" id="copy" disabled>결과 복사</button><span class="small muted">→ TateMinutes의 "결과 붙여넣기"에 붙여넣기</span></div>
+    <details style="margin-top:10px"><summary class="small muted">복사가 안 되면 여기서 직접 선택해서 복사</summary><pre id="raw"></pre></details>
+  </section>
+  <p class="small muted">이 페이지는 패키지를 서버에 저장하지 않아요. 스크린샷은 Claude에게 보낼 때만 쓰여요.</p>
+</div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let pkg = null, result = null, ctrl = null, sample = null;
+
+claude.use("sample").then(s => { sample = s; if (!s) setStatus("이 화면에서는 Claude를 부를 수 없어요. claude.ai에서 이 페이지를 열어 주세요.", true); refresh(); });
+
+function setStatus(t, err) { const s = $("#status"); s.textContent = t; s.className = "status" + (err ? " err" : ""); }
+function refresh() { $("#go").disabled = !(pkg && sample) || !!ctrl; $("#copy").disabled = !result; }
+
+async function load(file) {
+  try {
+    const j = JSON.parse(await file.text());
+    if (j.kind !== "tateminutes-package") throw new Error("TateMinutes 패키지 파일이 아니에요");
+    pkg = j; result = null; $("#preview").innerHTML = ""; $("#raw").textContent = "";
+    const info = $("#pkgInfo"); info.hidden = false;
+    info.innerHTML = `<p style="margin:14px 0 2px;font-weight:600"></p><div class="meta"><span class="chip"></span><span class="chip"></span></div>${pkg.frames.length ? `<div class="strip">${pkg.frames.map(f => `<figure><img alt="" src="${f.data.startsWith("data:image/") ? f.data : ""}"><figcaption>${esc(f.label)}</figcaption></figure>`).join("")}</div>` : ""}`;
+    info.querySelector("p").textContent = pkg.title;
+    const chips = info.querySelectorAll(".chip"); chips[0].textContent = pkg.date; chips[1].textContent = `스크린샷 후보 ${pkg.frames.length}장`;
+    setStatus("준비됐어요. 회의록 만들기를 누르세요."); refresh();
+  } catch (e) { setStatus(e.message, true); }
+}
+const drop = $("#drop");
+$("#file").onchange = e => e.target.files[0] && load(e.target.files[0]);
+drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#file").click(); } };
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => e.dataTransfer.files[0] && load(e.dataTransfer.files[0]));
+
+const toBlob = d => { const [h, b] = d.split(","), bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: (/data:([^;]+)/.exec(h) || [])[1] || "image/jpeg" }); };
+function parseJSON(t) { const s = t.replace(/^[\s\S]*?```(?:json)?\s*/i, "").replace(/```[\s\S]*$/, ""); const src = s.includes("{") ? s : t; return JSON.parse(src.slice(src.indexOf("{"), src.lastIndexOf("}") + 1)); }
+
+$("#go").onclick = async () => {
+  if (!pkg || !sample) return;
+  ctrl = new AbortController(); refresh(); $("#stop").hidden = false; result = null;
+  try {
+    const lim = await sample.limits().catch(() => ({}));
+    const maxImg = typeof lim.images === "number" ? lim.images : lim.images ? 20 : 0;
+    let frames = pkg.frames;
+    if (frames.length > maxImg) { const step = frames.length / Math.max(1, maxImg); frames = maxImg ? Array.from({ length: maxImg }, (_, i) => pkg.frames[Math.floor(i * step)]) : []; }
+    const images = await Promise.all(frames.map(f => toBlob(f.data)));
+    const input = `${pkg.system}\n\n${pkg.text}\n\n${frames.length ? `The ${frames.length} attached images are, in order: ${frames.map(f => f.label).join(", ")}. Only these ids exist.` : "No images are attached; do not use {{SHOT:F..}} tokens."}\n\nReturn ONLY one JSON object (no prose, no code fence) matching this JSON Schema:\n${JSON.stringify(pkg.schema)}`;
+    setStatus("Claude가 쓰는 중이에요…");
+    const out = await sample(input, { images: frames.length ? images : undefined, modelTier: "complex", signal: ctrl.signal, cache: false,
+      onText: ({ text }) => setStatus(`Claude가 쓰는 중이에요… ${text.length.toLocaleString()}자`) });
+    const r = parseJSON(out.text);
+    if (typeof r.minutes_markdown !== "string") throw new Error("회의록 형식이 아니에요 — 다시 시도해 주세요");
+    result = { meetingId: pkg.meetingId, result: r };
+    $("#raw").textContent = JSON.stringify(result);
+    showPreview(r);
+    setStatus(out.truncated ? "끝부분이 잘렸을 수 있어요. 확인 후 복사하세요." : "완성됐어요. 아래 3번에서 복사하세요.", !!out.truncated);
+  } catch (e) {
+    setStatus(e.code === "not_granted" ? "Claude 사용을 허락해야 만들 수 있어요." : e.code === "rate_limited" ? "잠시 사용량이 많아요. 조금 뒤에 다시 시도하세요." : e.name === "AbortError" ? "멈췄어요." : "실패: " + (e.message || e), true);
+  } finally { ctrl = null; $("#stop").hidden = true; refresh(); }
+};
+$("#stop").onclick = () => ctrl?.abort();
+
+function inl(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); }
+function showPreview(r) {
+  const lines = r.minutes_markdown.split("\n"); let html = `<div class="doc"><h3></h3>`, list = false, table = [];
+  const flushT = () => { if (table.length) { const rows = table.filter(x => !/^\|?\s*:?-{2,}/.test(x)).map(x => x.replace(/^\||\|$/g, "").split("|")); html += `<div class="scroll"><table>${rows.map((c, i) => `<tr>${c.map(v => i ? `<td>${inl(v.trim())}</td>` : `<th>${inl(v.trim())}</th>`).join("")}</tr>`).join("")}</table></div>`; table = []; } };
+  for (const raw of lines) {
+    const l = raw.trim(); let m;
+    if (/^\|/.test(l)) { if (list) { html += "</ul>"; list = false; } table.push(l); continue; } flushT();
+    if (!/^[-*]\s|^\d+[.)]\s/.test(l) && list) { html += "</ul>"; list = false; }
+    if (!l) continue;
+    if ((m = /^\{\{SHOT:([^}]+)\}\}$/.exec(l))) html += `<span class="shot">스크린샷 ${esc(m[1])} — ${esc((r.screenshots || []).find(s => s.id === m[1])?.caption || "")}</span>`;
+    else if ((m = /^#{1,4}\s+(.*)/.exec(l))) html += `<h4>${inl(m[1])}</h4>`;
+    else if ((m = /^(?:[-*]|\d+[.)])\s+(.*)/.exec(l))) { if (!list) { html += "<ul>"; list = true; } html += `<li>${inl(m[1])}</li>`; }
+    else html += `<p>${inl(l)}</p>`;
+  }
+  flushT(); if (list) html += "</ul>";
+  $("#preview").innerHTML = html + "</div>";
+  $("#preview h3").textContent = r.title || pkg.title;
+}
+$("#copy").onclick = async () => {
+  if (!result) return;
+  try { await navigator.clipboard.writeText(JSON.stringify(result)); setStatus("복사했어요 — TateMinutes에서 '결과 붙여넣기'를 누르세요."); }
+  catch { $("details").open = true; setStatus("자동 복사가 막혔어요. 아래 상자 내용을 직접 복사하세요.", true); }
+};
+}
+</script>
+</body>
+</html>

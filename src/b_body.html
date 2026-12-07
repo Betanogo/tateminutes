@@ -1,0 +1,194 @@
+<style>
+/* ---------- meeting view ---------- */
+.mhead{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px}
+.mhead .ttl{flex:1 1 320px}
+.mhead h1[contenteditable]{outline:none;border-radius:6px;padding:0 4px;margin-left:-4px}
+.mhead h1[contenteditable]:focus{background:var(--sunk)}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.step{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:6px 11px;font-size:13px;min-height:36px;position:relative;overflow:hidden}
+.step .pg{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);transition:width .3s}
+.step .ic{width:16px;height:16px;border-radius:50%;border:2px solid var(--faint);flex:none}
+.step.run .ic{border-color:var(--accent);border-right-color:transparent;animation:spin 1s linear infinite}
+.step.done .ic{border-color:var(--ok);background:var(--ok);box-shadow:inset 0 0 0 3px var(--surface)}
+.step.err .ic{border-color:var(--bad);background:var(--bad)}
+.step.wait .ic{border-style:dashed}
+.step .msg{color:var(--faint);font-size:12.5px}
+.step>span:nth-child(2){white-space:nowrap}
+.step button{white-space:nowrap;border:0;background:var(--accent-soft);color:var(--accent);border-radius:7px;font-size:12.5px;font-weight:600;padding:3px 8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.mgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;align-items:start}
+.left{position:sticky;top:calc(var(--top) + 14px);display:flex;flex-direction:column;gap:12px;max-height:calc(100dvh - var(--top) - 28px)}
+.player{background:#000;border-radius:12px;overflow:hidden;aspect-ratio:16/9;position:relative;flex:none}
+.player video,.player iframe,.player #ytbox{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.player .none{position:absolute;inset:0;display:grid;place-items:center;color:#9aa;padding:20px;text-align:center;font-size:14px}
+.ptools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:8px 12px;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--ink);font-weight:600;border-color:var(--accent)}
+.pane{overflow:auto;min-height:160px;flex:1;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.seg-row{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.seg-row:last-child{border-bottom:0}
+.seg-row .tm{border:0;background:none;padding:0;color:var(--accent);font-size:12.5px;text-align:left;align-self:start;margin-top:2px}
+.seg-row .sp{font-weight:600;font-size:12.5px;border:0;background:none;padding:0}
+.seg-row.now{background:var(--accent-soft)}
+.cands{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;padding:12px}
+.cand{position:relative;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--sunk)}
+.cand img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;cursor:zoom-in}
+.cand .bar{display:flex;align-items:center;justify-content:space-between;padding:3px 6px;font-size:12px}
+.cand.used{outline:2px solid var(--accent);outline-offset:-2px}
+.cand .bar button{border:0;background:var(--accent);color:var(--accent-ink);border-radius:6px;font-size:12px;padding:1px 7px}
+
+/* the minutes document */
+.doc-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.paper{background:var(--paper);color:var(--paper-ink);border:1px solid var(--line);border-radius:12px;padding:clamp(18px,3.4vw,44px);box-shadow:var(--shadow)}
+.paper .dochead{border-bottom:2px solid var(--paper-ink);padding-bottom:12px;margin-bottom:18px}
+.paper .dochead .co{font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.paper .dochead h1{font-size:24px;margin:4px 0 10px}
+.paper table.meta{border-collapse:collapse;font-size:14px;width:100%}
+.paper table.meta th{text-align:left;font-weight:600;color:var(--muted);width:7.5em;padding:3px 10px 3px 0;vertical-align:top;white-space:nowrap}
+.paper table.meta td{padding:3px 0}
+.md{font-size:15.5px;line-height:1.7}
+.md h2{font-size:18px;margin:26px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.md h3{font-size:16px;margin:18px 0 6px}
+.md p{margin:6px 0}
+.md ul,.md ol{margin:6px 0;padding-left:1.4em}
+.md li{margin:2px 0}
+.md table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}
+.md th,.md td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+.md th{background:var(--sunk);font-weight:600}
+.md code{font-family:"IBM Plex Mono",monospace;font-size:.9em;background:var(--sunk);padding:1px 5px;border-radius:4px}
+.md figure{margin:14px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--sunk)}
+.md figure img{display:block;width:100%;height:auto;cursor:zoom-in}
+.md figcaption{font-size:13px;color:var(--muted);padding:7px 11px;display:flex;gap:8px;align-items:baseline}
+.md .ts{border:0;background:var(--accent-soft);color:var(--accent);border-radius:5px;padding:0 5px;font-family:"IBM Plex Mono",monospace;font-size:12px;cursor:pointer;vertical-align:1px}
+.md .missing{padding:12px;color:var(--warn);font-size:13px}
+.editor{width:100%;min-height:62vh;font-family:"IBM Plex Mono",monospace;font-size:14px;line-height:1.6;border-radius:12px;padding:16px}
+.gen{display:flex;flex-direction:column;align-items:center;gap:10px;padding:40px 16px;text-align:center;color:var(--muted)}
+.spinner{width:28px;height:28px;border-radius:50%;border:3px solid var(--accent-soft);border-top-color:var(--accent);animation:spin .9s linear infinite}
+.notice{border:1px solid var(--line);border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--ink);border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:12px}
+.notice.info{border-left-color:var(--accent);background:var(--accent-soft)}
+
+/* ---------- dialogs & popovers ---------- */
+dialog{border:0;border-radius:16px;padding:0;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px)}
+dialog::backdrop{background:rgba(10,16,14,.45)}
+dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px)}
+.dh{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.db{padding:18px 20px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.df{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
+.db fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:12px;margin:0}
+#tf{display:flex;flex-direction:column;gap:12px}
+.db legend{font-weight:600;font-size:14px;padding:0 6px}
+.pop{position:fixed;z-index:60;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px;min-width:240px;max-width:min(380px,calc(100vw - 20px));font-size:14px}
+.pop .mi{display:flex;width:100%;border:0;background:none;text-align:left;padding:8px 10px;border-radius:8px;gap:8px;align-items:center}
+.pop .mi:hover{background:var(--sunk)}
+.pop .hr{height:1px;background:var(--line);margin:6px 0}
+.uprow{display:flex;flex-direction:column;gap:5px;padding:8px 2px;border-bottom:1px solid var(--line)}
+.uprow:last-child{border-bottom:0}
+.uprow .bar{height:5px;border-radius:5px;background:var(--sunk);overflow:hidden}
+.uprow .bar i{display:block;height:100%;background:var(--accent)}
+.lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.86);display:grid;place-items:center;padding:20px;cursor:zoom-out}
+.lightbox img{max-width:100%;max-height:100%;border-radius:8px}
+
+/* ---------- narrow screens ---------- */
+@media (max-width:1100px){ .mgrid{grid-template-columns:minmax(0,1fr)} .left{position:static;max-height:none} .pane{max-height:420px} }
+@media (max-width:860px){
+  #btnMenu{display:grid}
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:fixed;left:0;top:calc(var(--top) + env(safe-area-inset-top));bottom:0;height:auto;width:min(300px,86vw);z-index:40;transform:translateX(-105%);transition:transform .2s;box-shadow:var(--shadow)}
+  body.drawer .side{transform:none}
+  body.drawer .scrim{display:block;position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.35)}
+  .newgrid,.grid2{grid-template-columns:minmax(0,1fr)}
+  .meter .lbl,.meter .bar{display:none}
+  .brand span{display:none}
+}
+@media (max-width:600px){
+  .mrow{grid-template-columns:72px minmax(0,1fr)} .mrow .thumb{width:72px} .mrow .act{display:none}
+  .filecard{flex-direction:column;align-items:stretch} .filecard video{width:100%}
+  .main{padding-bottom:110px}
+}
+@media print{
+  body{background:#fff}
+  .top,.side,.left,.steps,.doc-tools,.mhead,.notice,.toast,.scrim{display:none!important}
+  .app,.mgrid{display:block} .main{padding:0;max-width:none}
+  .paper{border:0;box-shadow:none;padding:0;color:#000;background:#fff}
+  .md figure{break-inside:avoid} .md .ts{background:none;color:#555;padding:0}
+}
+</style>
+
+<header class="top">
+  <button class="icon-btn" id="btnMenu" aria-label="메뉴"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+  <button class="brand" id="btnHome" aria-label="TateMinutes 홈"><img src="icons/icon.svg" width="26" height="26" alt=""><span>TateMinutes</span></button>
+  <div class="meters" id="meters" aria-label="크레딧과 업로드 상태"></div>
+  <button class="icon-btn" id="btnSettings" aria-label="설정"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+
+<div class="app">
+  <nav class="side" id="side" aria-label="회사와 프로젝트">
+    <button class="nav-item" data-go="#/" id="navAll"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M5 6h6M5 9h6M5 12h3"/></svg>모든 회의록<span class="count" id="cntAll"></span></button>
+    <button class="nav-item" data-go="#/new"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>새 회의록</button>
+    <h3>회사 · 프로젝트 <button class="icon-btn" style="width:28px;height:28px" id="btnAddCo" aria-label="회사 추가" title="회사 추가"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button></h3>
+    <div id="tree"></div>
+  </nav>
+  <div class="scrim" id="scrim"></div>
+  <main class="main" id="main"></main>
+</div>
+
+<!-- settings -->
+<dialog id="dlgSettings"><form method="dialog" id="formSettings">
+  <div class="dh"><h2>설정</h2><span class="spacer"></span><button class="icon-btn" value="cancel" aria-label="닫기">✕</button></div>
+  <div class="db">
+    <fieldset><legend>AI (회의록 작성)</legend>
+      <div class="seg" id="segMode" role="group" aria-label="AI 방식">
+        <button type="button" data-v="api">Anthropic API</button>
+        <button type="button" data-v="claude">Claude 구독 (claude.ai)</button>
+      </div>
+      <p class="small muted" id="modeHelp" style="margin:0"></p>
+      <div class="grid2">
+        <label class="f">Anthropic API 키<input type="password" name="anthKey" autocomplete="off" placeholder="sk-ant-..."><span class="h">이 브라우저에만 저장되고 api.anthropic.com 으로만 전송돼요.</span></label>
+        <label class="f">모델<select name="model">
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5 — 균형 ($2 / $10)</option>
+          <option value="claude-opus-5-5">Claude Opus 5.5 — 최고 품질 ($4 / $20)</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 — 저렴 ($0.10 / $0.50)</option>
+        </select><span class="h">가격은 100만 토큰당 입력 / 출력 (USD)</span></label>
+      </div>
+      <div class="grid2">
+        <label class="f">현재 API 잔액 (USD)<input type="number" step="0.01" min="0" name="balance" placeholder="예: 25.00"><span class="h">console.anthropic.com → Billing 의 잔액. 입력한 뒤 쓰는 만큼 상단에서 차감돼요.</span></label>
+        <label class="f">Claude 동반 페이지 주소<input type="url" name="companion" placeholder="https://claude.ai/..."><span class="h">Claude 구독 모드에서 쓰는 claude.ai 페이지 링크</span></label>
+      </div>
+      <label class="check"><input type="checkbox" name="autoMinutes"> 전사가 끝나면 바로 회의록 생성 (API 모드)</label>
+    </fieldset>
+    <fieldset><legend>TateScribe 전사 (ElevenLabs Scribe v2)</legend>
+      <label class="f">ElevenLabs API 키<input type="password" name="elKey" autocomplete="off" placeholder="TateScribe 키를 자동으로 가져와요"><span class="h" id="elHint"></span></label>
+      <label class="check"><input type="checkbox" name="saveToScribe"> 전사 결과를 TateScribe 목록에도 저장</label>
+    </fieldset>
+    <fieldset><legend>Google — YouTube 보관 + 기기 간 동기화</legend>
+      <label class="f">OAuth Client ID<input type="text" name="gClient" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com"><span class="h">README의 "Google 설정" 순서대로 한 번만 만들면 돼요.</span></label>
+      <div class="grid2">
+        <label class="f">계정<input type="email" name="gHint" placeholder="tate.g@tatestudio.one"></label>
+        <label class="f">YouTube 공개 상태<select name="privacy"><option value="unlisted">일부 공개 (unlisted)</option><option value="private">비공개 (private)</option></select><span class="h">감사 안 받은 API 프로젝트는 YouTube가 비공개로 잠가요</span></label>
+      </div>
+      <div class="row"><button type="button" class="btn" id="btnGoogle">Google 연결</button><span class="small muted" id="gStatus"></span></div>
+      <label class="check"><input type="checkbox" name="sync"> 회의록·회사·프로젝트를 Google Drive(앱 전용 숨김 폴더)로 기기 간 동기화</label>
+    </fieldset>
+    <fieldset><legend>이 기기</legend>
+      <label class="check"><input type="checkbox" name="keepLocal"> 원본 영상을 이 기기에 보관 (직접 캡처·오프라인 재생 가능, 저장공간 사용)</label>
+      <div class="row"><span class="small muted">테마</span><div class="seg" id="segTheme"><button type="button" data-v="">자동</button><button type="button" data-v="light">라이트</button><button type="button" data-v="dark">다크</button></div></div>
+      <div class="row"><button type="button" class="btn sm" id="btnExportAll">전체 백업 (.json)</button><label class="btn sm">백업 불러오기<input type="file" accept=".json,application/json" id="inImportAll" hidden></label></div>
+    </fieldset>
+  </div>
+  <div class="df"><button class="btn" value="cancel">취소</button><button class="btn primary" value="ok" id="btnSaveSettings">저장</button></div>
+</form></dialog>
+
+<!-- company / project editor -->
+<dialog id="dlgTpl"><form method="dialog" id="formTpl">
+  <div class="dh"><h2 id="tplTitle">템플릿</h2><span class="spacer"></span><button class="icon-btn" value="cancel" aria-label="닫기">✕</button></div>
+  <div class="db" id="tplBody"></div>
+  <div class="df"><button type="button" class="btn danger" id="btnTplDelete">삭제</button><span class="spacer"></span><button class="btn" value="cancel">취소</button><button class="btn primary" value="ok">저장</button></div>
+</form></dialog>
+
+<!-- generic prompt -->
+<dialog id="dlgAsk"><form method="dialog" id="formAsk">
+  <div class="dh"><h2 id="askTitle"></h2></div>
+  <div class="db" id="askBody"></div>
+  <div class="df"><button class="btn" value="cancel">취소</button><button class="btn primary" value="ok" id="askOk">확인</button></div>
+</form></dialog>

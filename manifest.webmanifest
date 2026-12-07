@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "TateMinutes",
+  "short_name": "Minutes",
+  "description": "화면 녹화로 회사·프로젝트별 회의록 만들기 — TateScribe 전사 + AI 스크린샷",
+  "lang": "ko",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F3F5F4",
+  "theme_color": "#0E6B58",
+  "categories": ["productivity", "business"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [{ "name": "새 회의록", "url": "./#/new", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }]
+}

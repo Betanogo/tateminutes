@@ -35,7 +35,7 @@
 3. **OAuth 동의 화면**: User type *External*, 앱 이름 TateMinutes, 게시 상태 *Testing* 그대로 → **테스트 사용자**에 `tate.g@tatestudio.one` 추가
 4. **사용자 인증 정보 → OAuth 클라이언트 ID**: 유형 *웹 애플리케이션*,
    승인된 JavaScript 원본 `https://betanogo.github.io` (리디렉션 URI는 필요 없음)
-5. 생성된 `….apps.googleusercontent.com` 을 앱 **설정 → OAuth Client ID**에 붙여넣기 → **Google 연결**
+5. ✅ 완료 — Client ID가 앱에 내장돼 있음 (Cloud 프로젝트 `tateminutes`, tatestudio.one 조직, Internal)
 6. tate.g@tatestudio.one 계정에 **YouTube 채널**이 있어야 업로드돼요 (youtube.com에서 한 번 만들기)
 
 권한: `youtube.upload`, `youtube.readonly`, `drive.appdata`(앱 전용 숨김 폴더 — 내 드라이브 파일은 못 봄), `email`.

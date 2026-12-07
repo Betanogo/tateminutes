@@ -41,9 +41,9 @@ const dataUrlToBytes = d => { const b = atob(d.split(",")[1]); const u = new Uin
 
 /* ---------- settings ---------- */
 const DEF = { mode: "api", anthKey: "", model: "claude-sonnet-5-5", balance: null, balanceAt: 0, companion: "https://claude.ai/artifact/CvwvpdFhVvKZq5DeWcSnsz", autoMinutes: true,
-  elKey: "", saveToScribe: true, gClient: "", gHint: "tate.g@tatestudio.one", privacy: "unlisted", sync: true, keepLocal: !isMobile(), theme: "" };
+  elKey: "", saveToScribe: true, gClient: "661348201590-j7v414qe2vvggm34lfa52urkjerecv74.apps.googleusercontent.com", gHint: "tate.g@tatestudio.one", privacy: "unlisted", sync: true, keepLocal: !isMobile(), theme: "" };
 const S = {
-  set: (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem("tm.settings") || "{}") }; } catch { return { ...DEF }; } })(),
+  set: (() => { try { const v = { ...DEF, ...JSON.parse(localStorage.getItem("tm.settings") || "{}") }; if (!v.gClient) v.gClient = DEF.gClient; if (!v.companion) v.companion = DEF.companion; return v; } catch { return { ...DEF }; } })(),
   ws: null, meetings: [], cur: null, view: "home", filter: { co: null, pj: null }, q: "",
   local: {},          // meetingId -> object URL of a local copy of the video (this device only)
   jobs: {},           // meetingId -> running pipeline

@@ -136,16 +136,31 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px)}
   .main{padding-bottom:110px}
 }
 @media print{
-  @page{size:A4 landscape;margin:12mm}
-  body{background:#fff}
-  .top,.side,.left,.steps,.doc-tools,.mhead,.notice,.toast,.scrim,.figbtn,.foot{display:none!important}
+  /* PDF = a compact A4 document: sections flow on, only headings/images are kept from splitting badly */
+  @page{size:A4 portrait;margin:14mm 13mm}
+  html,body{background:#fff}
+  body{font-size:10.5pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .top,.side,.left,.steps,.doc-tools,.mhead,.notice,.toast,.scrim,.figbtn,.foot,.pop,dialog{display:none!important}
   .app,.mgrid{display:block} .main{padding:0;max-width:none}
   .paper{border:0;box-shadow:none;padding:0;color:#000;background:#fff}
-  .cover{-webkit-print-color-adjust:exact;print-color-adjust:exact;break-after:page;min-height:60vh}
-  .md .slide{break-before:page;border:0;padding:0;margin:0}
-  .md .key{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .md figure{break-inside:avoid} .md figure img{max-height:120mm}
-  .md .ts{background:none;color:#555;padding:0}
+  .cover{border-radius:6px;padding:14pt 16pt;margin:0 0 10pt;min-height:0;break-inside:avoid}
+  .cover h1{font-size:18pt;margin:4pt 0 4pt} .cover .sum{font-size:10.5pt;margin:0 0 6pt} .cover table.meta{font-size:9.5pt}
+  .ytlink{margin-top:6pt;padding:3pt 8pt;font-size:9pt}
+  .md{font-size:10.5pt;line-height:1.5}
+  .md .slide{break-before:auto;break-inside:auto;border:0;border-top:1.5pt solid #0E6B58;border-radius:0;padding:8pt 0 2pt;margin:10pt 0 0;background:#fff}
+  .md .slide .sn{font-size:8pt;break-after:avoid}
+  .md .slide h2{break-before:avoid}
+  .md .slide h2{font-size:13.5pt;margin:0 0 5pt;break-after:avoid}
+  .md h3{font-size:11pt;margin:8pt 0 2pt;break-after:avoid}
+  .md .key{font-size:11pt;padding:5pt 9pt;margin:2pt 0 6pt;break-inside:avoid;break-after:avoid}
+  .md p,.md li{margin:2pt 0;orphans:2;widows:2}
+  .md ul,.md ol{margin:2pt 0}
+  .md ul ul,.md ol ul{font-size:10pt}
+  .md table{font-size:9.5pt;margin:5pt 0} .md th,.md td{padding:3pt 6pt} .md tr{break-inside:avoid}
+  .md figure{break-inside:avoid;max-width:78%;margin:6pt auto;border-radius:4px}
+  .md figure img{max-height:72mm;width:auto;max-width:100%;margin:0 auto}
+  .md figcaption{font-size:8.5pt;padding:3pt 7pt}
+  .md .ts{background:none;color:#666;padding:0;font-size:8pt}
 }
 </style>
 

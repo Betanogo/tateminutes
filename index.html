@@ -641,8 +641,11 @@ async function syncNow(manual) {
       const sf = byName.get("settings.json"), su = +(sf?.appProperties?.u || 0);
       if (sf && su > (S.set.setAt || 0)) {
         const remote = await (await gfetch(`${DRIVE}/${sf.id}?alt=media`)).json();
-        for (const k of SYNC_SET_KEYS) if (remote[k] !== undefined && remote[k] !== "") S.set[k] = remote[k];
+        // a device that has keys must not lose them to a newer settings file that has none — merge, then send the merge back
+        const fill = ["anthKey", "elKey"].some(k => S.set[k] && !remote[k]) || (S.set.balance != null && remote.balance == null);
+        for (const k of SYNC_SET_KEYS) if (remote[k] !== undefined && remote[k] !== "" && remote[k] !== null) S.set[k] = remote[k];
         S.set.setAt = su; saveSet(true); renderMeters(); refreshEL(true);
+        if (fill) { S.set.setAt = Date.now(); saveSet(true); const o = { updatedAt: S.set.setAt }; for (const k of SYNC_SET_KEYS) o[k] = S.set[k]; await drivePut("settings.json", o, sf.id); }
       } else if (!sf || (S.set.setAt || 0) > su) {
         // never let a fresh device blank out keys that another device already stored
         const remote = sf ? await (await gfetch(`${DRIVE}/${sf.id}?alt=media`)).json().catch(() => ({})) : {};

@@ -54,8 +54,9 @@ function renderMeters(deducted) {
   const upTxt = run ? `${Math.round((run.live ?? run.offset / run.size) * 100)}%` : act.length ? (act.some(u => u.state === "needauth") ? "연결 필요" : act.some(u => u.state === "needfile") ? "파일 필요" : act.some(u => u.state === "error") ? "오류" : "대기 " + act.length) : `${ytQuota()}/100`;
   const upLvl = run ? "ok" : act.some(u => ["needauth", "needfile", "error"].includes(u.state)) ? "low" : "";
   parts.push(`<button class="meter ${upLvl}" data-m="yt" title="YouTube 업로드">${ICON.yt}<b>${upTxt}</b></button>`);
-  const gLvl = !S.set.gClient ? "" : !gValid() ? "low" : SY.state === "err" ? "err" : "ok";
-  parts.push(`<button class="meter ${gLvl}" data-m="g" title="Google 계정 · 동기화"><span class="dot"></span><b>${!S.set.gClient ? "Google 설정" : !gValid() ? "Google 연결" : SY.state === "run" ? "동기화 중" : "동기화됨"}</b></button>`);
+  const needDrive = S.set.sync && !dValid();
+  const gLvl = !S.set.gClient ? "" : !gValid() || needDrive ? "low" : SY.state === "err" ? "err" : "ok";
+  parts.push(`<button class="meter ${gLvl}" data-m="g" title="Google 계정 · 동기화"><span class="dot"></span><b>${!S.set.gClient ? "Google 설정" : !gValid() ? "Google 연결" : needDrive ? "Drive 연결" : SY.state === "run" ? "동기화 중" : S.set.sync ? "동기화됨" : "YouTube 연결됨"}</b></button>`);
   el.innerHTML = parts.join("");
 }
 $("#meters").addEventListener("click", e => {
@@ -93,10 +94,12 @@ function upPop(b) {
 }
 function gPop(b) {
   if (!S.set.gClient) return openSettings("Google OAuth Client ID를 넣으면 YouTube 보관과 동기화가 켜져요.");
-  openPop(b, `<b>Google</b><p class="small muted" style="margin:6px 0">${gValid() ? `연결됨: ${esc(GA.tok.email || "")}` : "연결이 끊겼어요 (Google 토큰은 1시간마다 만료돼요)."}<br>동기화: ${S.set.sync ? (SY.last ? new Date(SY.last).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) + " 마지막" : "아직 안 함") : "꺼짐"}${SY.err ? `<br><span style="color:var(--bad)">${esc(SY.err)}</span>` : ""}</p>
-    ${localStorage.getItem("tm.folder") ? `<a class="mi" href="https://drive.google.com/drive/folders/${esc(localStorage.getItem("tm.folder"))}" target="_blank" rel="noopener">Drive의 TateMinutes 폴더 열기 ↗</a>` : ""}${SY.moveHint ? `<p class="small" style="margin:4px 8px;color:var(--warn)">TateMinutes 폴더가 내 드라이브에 만들어졌어요 — Drive에서 Backups 폴더로 옮겨 주세요 (한 번만).</p>` : ""}<button class="mi" data-a="conn">${gValid() ? "다른 계정으로 다시 연결" : "Google 연결"}</button>${S.set.sync ? `<button class="mi" data-a="sync">지금 동기화</button>` : ""}${gValid() ? `<button class="mi" data-a="out">연결 해제</button>` : ""}`, p => p.addEventListener("click", async e => {
+  if (gValid() && S.set.sync && !dValid()) return dSignIn().catch(e => toast(e.message)); // one tap = one popup
+  openPop(b, `<b>Google</b><p class="small muted" style="margin:6px 0">YouTube: ${gValid() ? "연결됨 · " + esc(GA.tok.email || "") : "연결 안 됨"}<br>Drive 백업: ${dValid() ? "연결됨" : "연결 안 됨"} <span class="faint">(토큰은 1시간마다 만료돼요)</span><br>동기화: ${S.set.sync ? (SY.last ? new Date(SY.last).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) + " 마지막" : "아직 안 함") : "꺼짐"}${SY.err ? `<br><span style="color:var(--bad)">${esc(SY.err)}</span>` : ""}</p>
+    ${localStorage.getItem("tm.folder") ? `<a class="mi" href="https://drive.google.com/drive/folders/${esc(localStorage.getItem("tm.folder"))}" target="_blank" rel="noopener">Drive의 TateMinutes 폴더 열기 ↗</a>` : ""}${SY.moveHint ? `<p class="small" style="margin:4px 8px;color:var(--warn)">TateMinutes 폴더가 내 드라이브에 만들어졌어요 — Drive에서 Backups 폴더로 옮겨 주세요 (한 번만).</p>` : ""}<button class="mi" data-a="conn">${gValid() ? "YouTube 다시 연결" : "Google(YouTube) 연결"}</button><button class="mi" data-a="drive">${dValid() ? "Drive 백업 다시 연결" : "Drive 백업 연결"}</button>${S.set.sync ? `<button class="mi" data-a="sync">지금 동기화</button>` : ""}${gValid() ? `<button class="mi" data-a="out">연결 해제</button>` : ""}`, p => p.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return; closePop();
     if (a === "conn") gSignIn(gValid() ? "select_account" : undefined).then(() => toast("Google 연결됨")).catch(err => toast(err.message));
+    if (a === "drive") dSignIn(dValid() ? "select_account" : undefined).then(() => toast("Drive 백업 연결됨")).catch(err => toast(err.message));
     if (a === "sync") syncNow(true);
     if (a === "out") gSignOut();
   }));

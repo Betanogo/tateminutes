@@ -185,42 +185,54 @@ function ptDay() { return new Date().toLocaleDateString("en-CA", { timeZone: "Am
 function ytQuota() { try { const q = JSON.parse(localStorage.getItem("tm.ytq") || "{}"); return q.day === ptDay() ? q.n : 0; } catch { return 0; } }
 function ytQuotaAdd() { localStorage.setItem("tm.ytq", JSON.stringify({ day: ptDay(), n: ytQuota() + 1 })); renderMeters(); }
 
-/* ---------- Google: one sign-in for YouTube + Drive appData ---------- */
-const G_SCOPES = "openid email https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/drive.file";
-const GA = { tok: (() => { try { return JSON.parse(localStorage.getItem("tm.gtok") || "null"); } catch { return null; } })(), client: null, waiters: [] };
-const gValid = () => GA.tok && GA.tok.sc === G_SCOPES && GA.tok.exp > Date.now() + 60000; // a token from an older permission set must be renewed
+/* ---------- Google: two sign-ins — Google refuses YouTube and drive.file scopes in one request ---------- */
+const G_SCOPES = "openid email https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly";
+const D_SCOPES = "openid email https://www.googleapis.com/auth/drive.file";
+const readTok = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+const GA = { tok: readTok("tm.gtok"), dtok: readTok("tm.dtok") };
+const gValid = () => GA.tok && GA.tok.sc === G_SCOPES && GA.tok.exp > Date.now() + 60000;   // YouTube
+const dValid = () => GA.dtok && GA.dtok.sc === D_SCOPES && GA.dtok.exp > Date.now() + 60000; // Drive backup folder
 function loadGis() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   return new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = res; s.onerror = () => rej(new Error("Google 로그인 스크립트를 못 불러왔어요")); document.head.append(s); });
 }
-async function gSignIn(prompt) {
+async function signIn(kind, prompt) {
   if (!S.set.gClient) { openSettings("Google OAuth Client ID를 먼저 넣어 주세요 (README 참고)."); throw Object.assign(new Error("Client ID 없음"), { needSetup: true }); }
   await loadGis();
+  const scope = kind === "drive" ? D_SCOPES : G_SCOPES, key = kind === "drive" ? "dtok" : "tok";
   return new Promise((res, rej) => {
-    GA.client = google.accounts.oauth2.initTokenClient({
-      client_id: S.set.gClient, scope: G_SCOPES, login_hint: S.set.gHint || undefined, hint: S.set.gHint || undefined, include_granted_scopes: true,
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: S.set.gClient, scope, login_hint: S.set.gHint || undefined, hint: S.set.gHint || undefined,
       callback: async r => {
         if (r.error) return rej(new Error(r.error_description || r.error));
-        GA.tok = { token: r.access_token, exp: Date.now() + (r.expires_in - 30) * 1000, email: GA.tok?.email || "", sc: G_SCOPES };
+        const t = { token: r.access_token, exp: Date.now() + (r.expires_in - 30) * 1000, email: GA[key]?.email || "", sc: scope };
         try {
           const u = await (await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + r.access_token } })).json();
-          GA.tok.email = u.email || "";
-          if (S.set.gHint && u.email && u.email.toLowerCase() !== S.set.gHint.toLowerCase()) toast(`지금 연결된 계정은 ${u.email} 이에요. ${S.set.gHint} 로 다시 연결하세요.`, { label: "다시 연결", fn: () => gSignIn("select_account").catch(() => {}) }, 9000);
+          t.email = u.email || "";
+          if (S.set.gHint && u.email && u.email.toLowerCase() !== S.set.gHint.toLowerCase()) toast(`지금 연결된 계정은 ${u.email} 이에요. ${S.set.gHint} 로 다시 연결하세요.`, null, 9000);
         } catch {}
-        localStorage.setItem("tm.gtok", JSON.stringify(GA.tok));
-        renderMeters(); upMgr.kick(); scheduleSync(0);
-        res(GA.tok.token);
+        GA[key] = t; localStorage.setItem("tm." + (kind === "drive" ? "dtok" : "gtok"), JSON.stringify(t));
+        renderMeters();
+        if (kind === "drive") scheduleSync(0);
+        else { upMgr.kick(); if (S.set.sync && !dValid()) toast("YouTube 연결됨. 이제 Drive 백업도 연결하세요.", { label: "Drive 연결", fn: () => dSignIn().catch(e => toast(e.message)) }, 15000); }
+        res(t.token);
       },
       error_callback: e => rej(new Error(e?.type === "popup_closed" ? "Google 로그인 창이 닫혔어요" : (e?.message || "Google 로그인 실패"))),
     });
-    GA.client.requestAccessToken({ prompt: prompt ?? (GA.tok ? "" : "consent") });
+    client.requestAccessToken({ prompt: prompt ?? (GA[key] ? "" : "consent") });
   });
 }
-function gSignOut() { if (GA.tok?.token) try { google.accounts.oauth2.revoke(GA.tok.token); } catch {} GA.tok = null; localStorage.removeItem("tm.gtok"); renderMeters(); }
+const gSignIn = prompt => signIn("yt", prompt);
+const dSignIn = prompt => signIn("drive", prompt);
+function gSignOut() {
+  for (const k of ["tok", "dtok"]) if (GA[k]?.token) try { google.accounts.oauth2.revoke(GA[k].token); } catch {}
+  GA.tok = GA.dtok = null; localStorage.removeItem("tm.gtok"); localStorage.removeItem("tm.dtok"); renderMeters();
+}
 async function gfetch(url, opts = {}) {
-  if (!gValid()) throw Object.assign(new Error("Google 연결이 필요해요"), { needAuth: true });
-  const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + GA.tok.token } });
-  if (r.status === 401) { GA.tok.exp = 0; localStorage.setItem("tm.gtok", JSON.stringify(GA.tok)); renderMeters(); throw Object.assign(new Error("Google 연결이 만료됐어요"), { needAuth: true }); }
+  const drive = /googleapis\.com\/(upload\/)?drive\//.test(url), key = drive ? "dtok" : "tok";
+  if (!(drive ? dValid() : gValid())) throw Object.assign(new Error(drive ? "Drive 연결이 필요해요" : "Google 연결이 필요해요"), { needAuth: true, drive });
+  const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + GA[key].token } });
+  if (r.status === 401) { GA[key].exp = 0; localStorage.setItem("tm." + (drive ? "dtok" : "gtok"), JSON.stringify(GA[key])); renderMeters(); throw Object.assign(new Error("Google 연결이 만료됐어요"), { needAuth: true, drive }); }
   return r;
 }
 
@@ -274,7 +286,7 @@ async function drivePut(name, obj, fileId) {
 const syncable = m => { const { _cand, ...rest } = m; return rest; };
 async function syncNow(manual) {
   if (!S.set.sync || SY.busy) return;
-  if (!gValid()) { SY.state = "auth"; renderMeters(); if (manual) await gSignIn(); else return; }
+  if (!dValid()) { SY.state = "auth"; renderMeters(); if (manual) await dSignIn(); else return; }
   SY.busy = true; SY.state = "run"; renderMeters();
   try {
     const files = await driveList(), byName = new Map(files.map(f => [f.name, f]));

@@ -38,7 +38,7 @@
 5. ✅ 완료 — Client ID가 앱에 내장돼 있음 (Cloud 프로젝트 `tateminutes`, tatestudio.one 조직, Internal)
 6. tate.g@tatestudio.one 계정에 **YouTube 채널**이 있어야 업로드돼요 (youtube.com에서 한 번 만들기)
 
-권한: `youtube.upload`, `youtube.readonly`, `drive.appdata`(앱 전용 숨김 폴더 — 내 드라이브 파일은 못 봄), `email`.
+권한: `youtube.upload`, `youtube.readonly`, `drive.file`(앱이 만든 파일만 — Backups/TateMinutes 폴더 안), `email`.
 
 ### YouTube 관련 꼭 알아둘 것
 - **감사(audit) 안 받은 API 프로젝트로 올린 영상은 YouTube가 '비공개'로 잠가요.** 앱은 unlisted로 요청하지만 실제로는 private이 될 수 있고, 앱이 상태를 읽어 "비공개로 잠김"으로 표시해요. 본인 계정으로 로그인하면 시청엔 문제 없음. unlisted가 꼭 필요하면 *YouTube API Services – Audit and Quota Extension Form*으로 감사를 받으면 코드 수정 없이 바뀌어요.
@@ -76,5 +76,5 @@ API 크레딧 차감 없음, Claude 구독 사용량으로 처리.
 - 내보내기: 이메일용 복사(Outlook/Gmail/Teams에 이미지째 붙여넣기) · Word(.docx, 타임스탬프가 YouTube 링크) · Markdown · PDF/인쇄
 - 직접 캡처: 원본이 이 기기에 있으면 "지금 화면 캡처" → 그 시간대 내용 바로 뒤에 들어감. 스크린샷 후보 탭에서 "넣기"도 가능
 - 화자 이름: 대본에서 이름을 누르면 전체 변경 (AI가 대화에서 알 수 있으면 자동으로 채움)
-- 동기화: 회의록·스크린샷·회사·프로젝트·API 사용 기록이 Google Drive 앱 폴더로 동기화 (스크린샷 후보 원본과 영상 원본은 기기에만)
+- 동기화: 회의록·스크린샷·회사·프로젝트·API 사용 기록 (+ 켜면 API 키·잔액)이 tate.g Google Drive의 **Backups/TateMinutes** 폴더로 동기화. 권한은 drive.file — 앱이 만든 파일만 보고 고칠 수 있음 (스크린샷 후보 원본과 영상 원본은 기기에만)
 - 설정 → 전체 백업/불러오기 (.json)

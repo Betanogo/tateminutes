@@ -168,7 +168,9 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px)}
         <label class="f">YouTube 공개 상태<select name="privacy"><option value="unlisted">일부 공개 (unlisted)</option><option value="private">비공개 (private)</option></select><span class="h">감사 안 받은 API 프로젝트는 YouTube가 비공개로 잠가요</span></label>
       </div>
       <div class="row"><button type="button" class="btn" id="btnGoogle">Google 연결</button><span class="small muted" id="gStatus"></span></div>
-      <label class="check"><input type="checkbox" name="sync"> 회의록·회사·프로젝트를 Google Drive(앱 전용 숨김 폴더)로 기기 간 동기화</label>
+      <label class="check"><input type="checkbox" name="sync"> 회의록·회사·프로젝트를 Google Drive <b>Backups/TateMinutes</b> 폴더로 기기 간 동기화</label>
+      <label class="check"><input type="checkbox" name="syncKeys"> API 키·잔액·AI 설정도 같이 동기화 (새 기기는 Google 연결만 하면 끝)</label>
+      <span class="small muted" id="folderLink"></span>
     </fieldset>
     <fieldset><legend>이 기기</legend>
       <label class="check"><input type="checkbox" name="keepLocal"> 원본 영상을 이 기기에 보관 (직접 캡처·오프라인 재생 가능, 저장공간 사용)</label>

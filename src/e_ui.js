@@ -94,7 +94,7 @@ function upPop(b) {
 function gPop(b) {
   if (!S.set.gClient) return openSettings("Google OAuth Client ID를 넣으면 YouTube 보관과 동기화가 켜져요.");
   openPop(b, `<b>Google</b><p class="small muted" style="margin:6px 0">${gValid() ? `연결됨: ${esc(GA.tok.email || "")}` : "연결이 끊겼어요 (Google 토큰은 1시간마다 만료돼요)."}<br>동기화: ${S.set.sync ? (SY.last ? new Date(SY.last).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) + " 마지막" : "아직 안 함") : "꺼짐"}${SY.err ? `<br><span style="color:var(--bad)">${esc(SY.err)}</span>` : ""}</p>
-    <button class="mi" data-a="conn">${gValid() ? "다른 계정으로 다시 연결" : "Google 연결"}</button>${S.set.sync ? `<button class="mi" data-a="sync">지금 동기화</button>` : ""}${gValid() ? `<button class="mi" data-a="out">연결 해제</button>` : ""}`, p => p.addEventListener("click", async e => {
+    ${localStorage.getItem("tm.folder") ? `<a class="mi" href="https://drive.google.com/drive/folders/${esc(localStorage.getItem("tm.folder"))}" target="_blank" rel="noopener">Drive의 TateMinutes 폴더 열기 ↗</a>` : ""}${SY.moveHint ? `<p class="small" style="margin:4px 8px;color:var(--warn)">TateMinutes 폴더가 내 드라이브에 만들어졌어요 — Drive에서 Backups 폴더로 옮겨 주세요 (한 번만).</p>` : ""}<button class="mi" data-a="conn">${gValid() ? "다른 계정으로 다시 연결" : "Google 연결"}</button>${S.set.sync ? `<button class="mi" data-a="sync">지금 동기화</button>` : ""}${gValid() ? `<button class="mi" data-a="out">연결 해제</button>` : ""}`, p => p.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return; closePop();
     if (a === "conn") gSignIn(gValid() ? "select_account" : undefined).then(() => toast("Google 연결됨")).catch(err => toast(err.message));
     if (a === "sync") syncNow(true);
@@ -790,7 +790,8 @@ function openSettings(note) {
   const f = $("#formSettings"), s = S.set;
   for (const k of ["anthKey", "model", "companion", "elKey", "gClient", "gHint", "privacy"]) f.elements[k].value = s[k] ?? "";
   f.elements.balance.value = s.balance == null ? "" : (anthLeft() ?? s.balance).toFixed(2);
-  for (const k of ["autoMinutes", "saveToScribe", "sync", "keepLocal"]) f.elements[k].checked = !!s[k];
+  for (const k of ["autoMinutes", "saveToScribe", "sync", "syncKeys", "keepLocal"]) f.elements[k].checked = !!s[k];
+  const fid = localStorage.getItem("tm.folder"); $("#folderLink").innerHTML = fid ? `<a href="https://drive.google.com/drive/folders/${esc(fid)}" target="_blank" rel="noopener">Drive에서 TateMinutes 폴더 열기 ↗</a>` : "";
   let mode = s.mode, theme = s.theme || "";
   const paint = () => {
     $$("#segMode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
@@ -810,7 +811,7 @@ function openSettings(note) {
     if (d.returnValue !== "ok") return;
     const prevBal = s.balance;
     for (const k of ["anthKey", "model", "companion", "elKey", "gClient", "gHint", "privacy"]) s[k] = f.elements[k].value.trim();
-    for (const k of ["autoMinutes", "saveToScribe", "sync", "keepLocal"]) s[k] = f.elements[k].checked;
+    for (const k of ["autoMinutes", "saveToScribe", "sync", "syncKeys", "keepLocal"]) s[k] = f.elements[k].checked;
     const nb = f.elements.balance.value; const shown = prevBal == null ? null : +(anthLeft() ?? prevBal).toFixed(2);
     if (nb === "") s.balance = null; else if (+nb !== shown) { s.balance = +nb; s.balanceAt = Date.now(); }
     s.mode = mode; s.theme = theme; saveSet(); applyTheme(); renderMeters(); refreshEL(true);

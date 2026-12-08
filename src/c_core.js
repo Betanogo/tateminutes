@@ -6,7 +6,7 @@
    · Screenshots: scene-change detection in the browser, Claude picks which ones go in
    · Minutes: Anthropic API (live credit meter) or Claude subscription via a claude.ai companion page
    · Video archive: YouTube (resumable upload that survives the app closing) on tate.g@tatestudio.one
-   · Sync: Google Drive appDataFolder of the same account
+   · Sync: Google Drive "Backups/TateMinutes" folder of the same account (drive.file — only files this app made)
    ========================================================= */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -41,14 +41,14 @@ const dataUrlToBytes = d => { const b = atob(d.split(",")[1]); const u = new Uin
 
 /* ---------- settings ---------- */
 const DEF = { mode: "api", anthKey: "", model: "claude-sonnet-5-5", balance: null, balanceAt: 0, companion: "https://claude.ai/artifact/CvwvpdFhVvKZq5DeWcSnsz", autoMinutes: true,
-  elKey: "", saveToScribe: true, gClient: "661348201590-j7v414qe2vvggm34lfa52urkjerecv74.apps.googleusercontent.com", gHint: "tate.g@tatestudio.one", privacy: "unlisted", sync: true, keepLocal: !isMobile(), theme: "" };
+  elKey: "", saveToScribe: true, gClient: "661348201590-j7v414qe2vvggm34lfa52urkjerecv74.apps.googleusercontent.com", gHint: "tate.g@tatestudio.one", privacy: "unlisted", sync: true, syncKeys: true, backupFolder: "17WLM_cIODO0CRzFFn9Ce7GpCt8tbkpkZ", keepLocal: !isMobile(), theme: "", setAt: 0 };
 const S = {
   set: (() => { try { const v = { ...DEF, ...JSON.parse(localStorage.getItem("tm.settings") || "{}") }; if (!v.gClient) v.gClient = DEF.gClient; if (!v.companion) v.companion = DEF.companion; return v; } catch { return { ...DEF }; } })(),
   ws: null, meetings: [], cur: null, view: "home", filter: { co: null, pj: null }, q: "",
   local: {},          // meetingId -> object URL of a local copy of the video (this device only)
   jobs: {},           // meetingId -> running pipeline
 };
-function saveSet() { try { localStorage.setItem("tm.settings", JSON.stringify(S.set)); } catch {} }
+function saveSet(fromRemote) { if (!fromRemote) S.set.setAt = Date.now(); try { localStorage.setItem("tm.settings", JSON.stringify(S.set)); } catch {} if (!fromRemote && S.set.syncKeys && typeof scheduleSync === "function") scheduleSync(); }
 /* TateScribe lives on the same origin (betanogo.github.io), so its settings — key, language, key terms, fixes — are right here. */
 function tsSettings() { try { return JSON.parse(localStorage.getItem("ts.settings") || "{}"); } catch { return {}; } }
 const elKey = () => S.set.elKey || tsSettings().key || "";
@@ -186,9 +186,9 @@ function ytQuota() { try { const q = JSON.parse(localStorage.getItem("tm.ytq") |
 function ytQuotaAdd() { localStorage.setItem("tm.ytq", JSON.stringify({ day: ptDay(), n: ytQuota() + 1 })); renderMeters(); }
 
 /* ---------- Google: one sign-in for YouTube + Drive appData ---------- */
-const G_SCOPES = "openid email https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/drive.appdata";
+const G_SCOPES = "openid email https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/drive.file";
 const GA = { tok: (() => { try { return JSON.parse(localStorage.getItem("tm.gtok") || "null"); } catch { return null; } })(), client: null, waiters: [] };
-const gValid = () => GA.tok && GA.tok.exp > Date.now() + 60000;
+const gValid = () => GA.tok && GA.tok.sc === G_SCOPES && GA.tok.exp > Date.now() + 60000; // a token from an older permission set must be renewed
 function loadGis() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   return new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = res; s.onerror = () => rej(new Error("Google 로그인 스크립트를 못 불러왔어요")); document.head.append(s); });
@@ -201,7 +201,7 @@ async function gSignIn(prompt) {
       client_id: S.set.gClient, scope: G_SCOPES, login_hint: S.set.gHint || undefined, hint: S.set.gHint || undefined, include_granted_scopes: true,
       callback: async r => {
         if (r.error) return rej(new Error(r.error_description || r.error));
-        GA.tok = { token: r.access_token, exp: Date.now() + (r.expires_in - 30) * 1000, email: GA.tok?.email || "" };
+        GA.tok = { token: r.access_token, exp: Date.now() + (r.expires_in - 30) * 1000, email: GA.tok?.email || "", sc: G_SCOPES };
         try {
           const u = await (await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + r.access_token } })).json();
           GA.tok.email = u.email || "";
@@ -228,17 +228,43 @@ async function gfetch(url, opts = {}) {
 const SY = { timer: null, busy: false, last: 0, state: "", err: "" };
 function scheduleSync(ms = 3000) { if (!S.set.sync) return; clearTimeout(SY.timer); SY.timer = setTimeout(() => syncNow().catch(() => {}), ms); }
 const DRIVE = "https://www.googleapis.com/drive/v3/files", DRIVE_UP = "https://www.googleapis.com/upload/drive/v3/files";
+/* The app's own folder inside the user's Backups folder. drive.file only lets the app see files it created,
+   so the folder is found by its marker property and then everything lives inside it. */
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+async function ensureFolder() {
+  const cached = localStorage.getItem("tm.folder");
+  if (cached) {
+    const r = await gfetch(`${DRIVE}/${cached}?fields=id,trashed`);
+    if (r.ok && !(await r.json()).trashed) return cached;
+  }
+  const q = encodeURIComponent(`mimeType='${FOLDER_MIME}' and appProperties has { key='tm' and value='root' } and trashed=false`);
+  const r = await gfetch(`${DRIVE}?q=${q}&fields=files(id,parents,createdTime)&orderBy=createdTime`);
+  if (!r.ok) throw new Error("Drive 폴더 확인 실패 (" + r.status + ")");
+  const found = (await r.json()).files || [];
+  let id = (found.find(f => (f.parents || []).includes(S.set.backupFolder)) || found[0])?.id;
+  if (!id) {
+    const mk = parents => gfetch(`${DRIVE}?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "TateMinutes", mimeType: FOLDER_MIME, appProperties: { tm: "root" }, ...(parents ? { parents } : {}) }) });
+    let c = S.set.backupFolder ? await mk([S.set.backupFolder]) : null;
+    if (!c || !c.ok) { c = await mk(null); SY.moveHint = true; }
+    if (!c.ok) throw new Error("Drive 폴더를 만들지 못했어요 (" + c.status + ")");
+    id = (await c.json()).id;
+  }
+  localStorage.setItem("tm.folder", id); SY.folder = id;
+  return id;
+}
 async function driveList() {
+  const folder = await ensureFolder();
   const out = []; let pageToken = "";
   do {
-    const r = await gfetch(`${DRIVE}?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,appProperties)${pageToken ? "&pageToken=" + pageToken : ""}`);
+    const q = encodeURIComponent(`'${folder}' in parents and trashed=false`);
+    const r = await gfetch(`${DRIVE}?q=${q}&pageSize=1000&fields=nextPageToken,files(id,name,appProperties)${pageToken ? "&pageToken=" + pageToken : ""}`);
     if (!r.ok) throw new Error("Drive 목록 실패 (" + r.status + ")");
     const j = await r.json(); out.push(...j.files); pageToken = j.nextPageToken || "";
   } while (pageToken);
   return out;
 }
 async function drivePut(name, obj, fileId) {
-  const meta = fileId ? { appProperties: { u: String(obj.updatedAt) } } : { name, parents: ["appDataFolder"], appProperties: { u: String(obj.updatedAt) } };
+  const meta = fileId ? { appProperties: { u: String(obj.updatedAt) } } : { name, parents: [SY.folder || localStorage.getItem("tm.folder")], appProperties: { u: String(obj.updatedAt) } };
   const b = "tm" + uid();
   const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(obj)}\r\n--${b}--`;
   const r = await gfetch(`${fileId ? DRIVE_UP + "/" + fileId : DRIVE_UP}?uploadType=multipart&fields=id`, { method: fileId ? "PATCH" : "POST", headers: { "Content-Type": "multipart/related; boundary=" + b }, body });
@@ -253,6 +279,24 @@ async function syncNow(manual) {
   try {
     const files = await driveList(), byName = new Map(files.map(f => [f.name, f]));
     const meta = (await dbGet("kv", "syncmeta")) || { id: "syncmeta", pushed: {} };
+    // settings incl. API keys — only when the user allows it
+    if (S.set.syncKeys) {
+      const sf = byName.get("settings.json"), su = +(sf?.appProperties?.u || 0);
+      if (sf && su > (S.set.setAt || 0)) {
+        const remote = await (await gfetch(`${DRIVE}/${sf.id}?alt=media`)).json();
+        for (const k of SYNC_SET_KEYS) if (remote[k] !== undefined && remote[k] !== "") S.set[k] = remote[k];
+        S.set.setAt = su; saveSet(true); renderMeters(); refreshEL(true);
+      } else if (!sf || (S.set.setAt || 0) > su) {
+        // never let a fresh device blank out keys that another device already stored
+        const remote = sf ? await (await gfetch(`${DRIVE}/${sf.id}?alt=media`)).json().catch(() => ({})) : {};
+        let adopted = false;
+        for (const k of ["anthKey", "elKey"]) if (!S.set[k] && remote[k]) { S.set[k] = remote[k]; adopted = true; }
+        if (S.set.balance == null && remote.balance != null) { S.set.balance = remote.balance; S.set.balanceAt = remote.balanceAt; adopted = true; }
+        if (adopted) { saveSet(true); renderMeters(); refreshEL(true); }
+        const o = { updatedAt: S.set.setAt || Date.now() }; for (const k of SYNC_SET_KEYS) o[k] = S.set[k];
+        await drivePut("settings.json", o, sf?.id);
+      }
+    }
     // workspace
     const wf = byName.get("workspace.json"), wu = +(wf?.appProperties?.u || 0);
     if (wf && wu > S.ws.updatedAt) {
@@ -290,6 +334,7 @@ async function syncNow(manual) {
   } catch (e) { SY.state = e.needAuth ? "auth" : "err"; SY.err = e.message; if (manual) toast("동기화 실패: " + e.message); }
   finally { SY.busy = false; renderMeters(); }
 }
+const SYNC_SET_KEYS = ["anthKey", "elKey", "balance", "balanceAt", "mode", "model", "autoMinutes", "companion", "privacy", "saveToScribe"];
 function mergeLedger(a, b) { const seen = new Set(), out = []; for (const l of [...a, ...b]) { const k = l.at + l.model + l.out; if (!seen.has(k)) { seen.add(k); out.push(l); } } return out.sort((x, y) => x.at - y.at).slice(-400); }
 
 /* ---------- YouTube: resumable upload that survives reloads, sleep and lost signal ---------- */

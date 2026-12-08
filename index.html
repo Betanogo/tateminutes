@@ -547,7 +547,7 @@ async function signIn(kind, prompt) {
   const scope = kind === "drive" ? D_SCOPES : G_SCOPES, key = kind === "drive" ? "dtok" : "tok";
   return new Promise((res, rej) => {
     const client = google.accounts.oauth2.initTokenClient({
-      client_id: S.set.gClient, scope, login_hint: S.set.gHint || undefined, hint: S.set.gHint || undefined,
+      client_id: S.set.gClient, scope, include_granted_scopes: false, login_hint: S.set.gHint || undefined, hint: S.set.gHint || undefined,
       callback: async r => {
         if (r.error) return rej(new Error(r.error_description || r.error));
         const t = { token: r.access_token, exp: Date.now() + (r.expires_in - 30) * 1000, email: GA[key]?.email || "", sc: scope };

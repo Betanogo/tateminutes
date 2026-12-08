@@ -253,18 +253,20 @@ function buildPrompt(m, frames) {
   ].filter(Boolean).join("\n");
   return { system, text, maxShots: tpl.shots };
 }
-const MINUTES_TOOL = {
-  name: "write_minutes",
-  description: "Return the finished meeting minutes.",
-  input_schema: { type: "object", required: ["title", "header", "minutes_markdown", "screenshots"], properties: {
+/* Structured output schema. Sonnet 5.5 refuses forced tool use, so the schema goes in output_config.format
+   (every object needs additionalProperties:false, so the header is a list of key/value pairs). */
+const KV = (a, b) => ({ type: "object", additionalProperties: false, required: [a, b], properties: { [a]: { type: "string" }, [b]: { type: "string" } } });
+const MINUTES_SCHEMA = { type: "object", additionalProperties: false,
+  required: ["title", "summary", "header", "minutes_markdown", "screenshots", "speakers"],
+  properties: {
     title: { type: "string", description: "Document title" },
     summary: { type: "string", description: "One-line summary" },
-    header: { type: "object", additionalProperties: { type: "string" } },
+    header: { type: "array", description: "One entry per header field, key exactly as given", items: KV("key", "value") },
     minutes_markdown: { type: "string", description: "The minutes body in markdown, with {{SHOT:..}} lines and [mm:ss] timestamps" },
-    screenshots: { type: "array", items: { type: "object", required: ["id", "caption"], properties: { id: { type: "string" }, caption: { type: "string" } } } },
-    speakers: { type: "array", items: { type: "object", properties: { label: { type: "string" }, name: { type: "string" } } } },
-  } },
-};
+    screenshots: { type: "array", items: KV("id", "caption") },
+    speakers: { type: "array", items: KV("label", "name") },
+  } };
+const MINUTES_TOOL = { input_schema: MINUTES_SCHEMA }; // kept for the Claude-subscription package
 async function aiFrames(m, maxW) {
   const rec = await dbGet("frames", m.id).catch(() => null);
   const list = rec?.list || [];
@@ -278,9 +280,9 @@ async function callClaude(m) {
   const p = buildPrompt(m, frames);
   const content = [{ type: "text", text: p.text }];
   for (const f of frames) { content.push({ type: "text", text: `${f.id} @ ${fmtTime(f.t)}` }); content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: f.data.split(",")[1] } }); }
-  content.push({ type: "text", text: "Now write the minutes with the write_minutes tool." });
+  content.push({ type: "text", text: "Now write the minutes as JSON matching the schema." });
   const model = S.set.model;
-  const body = { model, max_tokens: 16000, system: p.system, messages: [{ role: "user", content }], tools: [MINUTES_TOOL], tool_choice: { type: "tool", name: "write_minutes" } };
+  const body = { model, max_tokens: 32000, system: p.system, messages: [{ role: "user", content }], output_config: { format: { type: "json_schema", schema: MINUTES_SCHEMA } } };
   let r, tries = 0;
   for (;;) {
     r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": S.set.anthKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify(body) });
@@ -293,10 +295,11 @@ async function callClaude(m) {
     throw new Error(r.status === 401 ? "Anthropic API 키가 맞지 않아요" : /credit balance/i.test(msg) ? "Anthropic 크레딧이 부족해요 — console.anthropic.com 에서 충전하세요" : `Claude API 오류 (${r.status}) ${msg}`);
   }
   const cost = recordUsage(model, j.usage || {}, m.id, "회의록");
-  const tool = (j.content || []).find(b => b.type === "tool_use");
-  if (!tool) throw new Error("Claude가 회의록 형식으로 답하지 않았어요 — 다시 시도하세요");
-  if (j.stop_reason === "max_tokens") toast("회의록이 길어서 끝부분이 잘렸을 수 있어요.");
-  return { result: tool.input, model, cost, frames };
+  if (j.stop_reason === "refusal") throw new Error("Claude가 이 내용으로는 회의록을 쓰지 않겠다고 했어요");
+  if (j.stop_reason === "max_tokens") throw new Error("회의록이 너무 길어서 끝까지 못 썼어요 — 다시 생성하거나 Opus로 바꿔 보세요");
+  const txt = (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+  let result; try { result = JSON.parse(txt); } catch { throw new Error("Claude 응답을 읽지 못했어요 — 다시 시도하세요"); }
+  return { result, model, cost, frames };
 }
 async function applyResult(m, r, frames, meta) {
   if (!r || typeof r.minutes_markdown !== "string") throw new Error("회의록 데이터 형식이 아니에요");
@@ -324,7 +327,8 @@ async function applyResult(m, r, frames, meta) {
     if (e && /^Speaker \d+$/.test(e[1].name) && s.name && !/^Speaker/i.test(s.name)) e[1].name = s.name;
   }
   m.shots = shots;
-  m.minutes = { md, header: r.header || {}, title: r.title || m.title, summary: r.summary || "", at: Date.now(), ...meta };
+  const header = Array.isArray(r.header) ? Object.fromEntries(r.header.filter(h => h && h.key).map(h => [h.key, h.value || ""])) : (r.header || {});
+  m.minutes = { md, header, title: r.title || m.title, summary: r.summary || "", at: Date.now(), ...meta };
   if (!m.titleSet && r.title) m.title = r.title;
   setStep(m, "minutes", "done", 1, meta.model === "claude.ai" ? "Claude 구독으로 생성" : `${modelName(meta.model)} · ${fmtUSD(meta.cost || 0)}`);
   saveMeeting(m, true);

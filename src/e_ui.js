@@ -296,6 +296,7 @@ function renderMeeting() {
   $("#btnInfo").onclick = () => editInfo(m);
   $("#btnMove").onclick = () => moveMeeting(m);
   renderSteps(); renderSide(); renderDoc();
+  if (m.youtube?.videoId && !m.youtube.processed) checkYouTube(m);
 }
 function renderSteps() {
   const m = S.cur, el = $("#steps"); if (!m || !el) return;
@@ -306,7 +307,7 @@ function renderSteps() {
     if (s.state === "err" && /원본 파일/.test(s.msg)) act = `<button data-a="file">파일 선택</button>`;
     else if (s.state === "err" && k !== "youtube" && k !== "minutes") act = `<button data-a="retry">다시</button>`;
     if (k === "youtube" && upMgr.list.some(u => u.meetingId === m.id && u.state === "needauth")) act = `<button data-a="auth">Google 연결</button>`;
-    if (k === "youtube" && (s.state === "idle" || s.state === "err") && !m.youtube && S.set.gClient && !upMgr.active().some(u => u.meetingId === m.id)) act = `<button data-a="yt">올리기</button>`;
+    if (k === "youtube" && (s.state === "idle" || s.state === "err") && (!m.youtube || m.youtube.failed) && S.set.gClient && !upMgr.active().some(u => u.meetingId === m.id)) act = `${/verify|인증/.test(s.msg) ? `<a href="https://www.youtube.com/verify" target="_blank" rel="noopener" class="small" style="font-weight:600">인증하기 ↗</a>` : ""}<button data-a="yt">${m.youtube?.failed || s.state === "err" ? "다시 올리기" : "올리기"}</button>`;
     if (k === "minutes" && ["wait", "err", "idle"].includes(s.state) && m.transcript) act = `<button data-a="gen">${S.set.mode === "claude" ? "Claude로 만들기" : "생성"}</button>`;
     return `<div class="step ${cls}" data-k="${k}"><span class="ic"></span><span>${STEP_LABEL[k]}</span>${s.msg ? `<span class="msg">${esc(s.msg)}</span>` : ""}${act}${s.state === "run" ? `<span class="pg" style="width:${(s.p || 0) * 100}%"></span>` : ""}</div>`;
   }).join("");
@@ -315,7 +316,7 @@ function renderSteps() {
     if (a === "retry") { m.steps[k].state = "idle"; if (k === "audio") m.steps.transcribe.state = "idle"; runPipeline(m); }
     if (a === "file") reattach(m);
     if (a === "auth") { await gSignIn().catch(err => toast(err.message)); for (const u of upMgr.list) if (u.state === "needauth") { u.state = "queued"; await upMgr.save(u); } upMgr.kick(); }
-    if (a === "yt") { const src = await getSource(m.id); if (!src) return reattach(m, true); if (!gValid()) await gSignIn().catch(() => {}); await upMgr.add(m, src); setStep(m, "youtube", "run", 0, "대기 중"); }
+    if (a === "yt") { const src = await getSource(m.id); if (!src) return reattach(m, true); if (!gValid()) await gSignIn().catch(() => {}); if (m.youtube?.failed) m.youtube = null; await upMgr.add(m, src); setStep(m, "youtube", "run", 0, "대기 중"); }
     if (a === "gen") regenDialog(m);
   };
 }
@@ -349,7 +350,7 @@ async function renderPlayer() {
   const src = await getSource(m.id);
   if (src && S.local[m.id]?.src !== src) { if (S.local[m.id]) URL.revokeObjectURL(S.local[m.id].url); S.local[m.id] = { src, url: URL.createObjectURL(src) }; }
   const pref = S.playPref?.[m.id] || (src ? "local" : "yt");
-  const yt = m.youtube?.videoId;
+  const yt = m.youtube?.failed ? null : m.youtube?.videoId;
   if (src && (pref === "local" || !yt)) {
     box.innerHTML = `<video controls playsinline preload="metadata" src="${S.local[m.id].url}"></video>`;
     PL.kind = "local"; PL.v = box.querySelector("video"); PL.v.ontimeupdate = () => hiliteSeg(PL.v.currentTime);

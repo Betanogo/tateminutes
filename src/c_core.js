@@ -406,6 +406,11 @@ const upMgr = {
     }
   },
   async init(u, m) {
+    if ((m.duration || 0) > 15 * 60) {
+      const c = await (await gfetch("https://www.googleapis.com/youtube/v3/channels?part=status&mine=true")).json().catch(() => ({}));
+      const long = c.items?.[0]?.status?.longUploadsStatus;
+      if (long && long !== "allowed") throw Object.assign(new Error("이 채널은 15분 넘는 영상을 아직 못 올려요 — youtube.com/verify 에서 전화번호 인증 후 '다시 올리기'"), { fatal: true, verify: true });
+    }
     const pj = pjById(m.projectId), co = coById(m.companyId);
     const meta = { snippet: { title: `[${co?.name || "회의"}${pj ? " · " + pj.name : ""}] ${m.title} (${m.date})`.slice(0, 100), description: "TateMinutes meeting recording", categoryId: "22" },
       status: { privacyStatus: S.set.privacy || "unlisted", selfDeclaredMadeForKids: false } };
@@ -456,7 +461,8 @@ const upMgr = {
     const v = u.result || {}; u.videoId = v.id; u.state = "done"; await this.save(u);
     let privacy = v.status?.privacyStatus || "";
     try { const r = await gfetch(`https://www.googleapis.com/youtube/v3/videos?part=status&id=${v.id}`); const j = await r.json(); privacy = j.items?.[0]?.status?.privacyStatus || privacy; } catch {}
-    m.youtube = { videoId: v.id, privacy, requested: S.set.privacy, at: Date.now() };
+    m.youtube = { videoId: v.id, privacy, requested: S.set.privacy, at: Date.now(), processed: false };
+    setTimeout(() => checkYouTube(m), 90000);
     const locked = S.set.privacy !== "private" && privacy === "private";
     setStep(m, "youtube", "done", 1, locked ? "올라감 · YouTube가 비공개로 잠금 (API 감사 전)" : "올라감 · " + (privacy === "unlisted" ? "일부 공개" : privacy));
     saveMeeting(m, true);
@@ -465,6 +471,23 @@ const upMgr = {
     if (S.cur?.id === m.id) renderPlayer();
   },
 };
+/* YouTube can still reject a video after the upload finished (e.g. "Processing abandoned — video is too long"). */
+async function checkYouTube(m) {
+  if (!m.youtube?.videoId || m.youtube.processed || !gValid()) return;
+  try {
+    const j = await (await gfetch(`https://www.googleapis.com/youtube/v3/videos?part=status,processingDetails&id=${m.youtube.videoId}`)).json();
+    const it = j.items?.[0];
+    if (!it) { if (m.steps.youtube.state === "done") { m.youtube = null; setStep(m, "youtube", "err", 0, "YouTube에서 영상이 사라졌어요 — 다시 올리기"); } return; }
+    const us = it.status?.uploadStatus, pr = it.processingDetails?.processingStatus;
+    if (us === "rejected" || us === "failed" || pr === "failed" || pr === "terminated") {
+      const why = it.status?.rejectionReason || it.status?.failureReason || it.processingDetails?.processingFailureReason || "";
+      const msg = /length|long/i.test(why) || pr === "terminated" ? "YouTube가 처리 중단 — 15분 넘는 영상은 채널 인증 필요 (youtube.com/verify)" : "YouTube 처리 실패" + (why ? " (" + why + ")" : "");
+      m.youtube = { ...m.youtube, failed: true, reason: why }; setStep(m, "youtube", "err", 0, msg); saveMeeting(m, true);
+      if (S.cur?.id === m.id) renderPlayer();
+    } else if (us === "processed" || pr === "succeeded") { m.youtube.processed = true; saveMeeting(m); }
+    else setTimeout(() => checkYouTube(m), 120000);
+  } catch {}
+}
 function waitOnline() { return new Promise(r => { if (navigator.onLine) return r(); addEventListener("online", r, { once: true }); }); }
 function setStepLive(m, k, p, msg) { const s = m.steps[k]; s.state = "run"; s.p = p; s.msg = msg; if (S.cur === m) renderSteps(); }
 async function notify(title, body) {

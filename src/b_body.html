@@ -68,6 +68,35 @@
 .notice{border:1px solid var(--line);border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--ink);border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:12px}
 .notice.info{border-left-color:var(--accent);background:var(--accent-soft)}
 
+
+/* presentation-style minutes: cover + one card per ## section */
+.deck{padding:clamp(16px,3vw,36px)}
+.cover{border-radius:12px;background:linear-gradient(135deg,var(--accent) 0%,color-mix(in srgb,var(--accent) 70%,#000) 100%);color:#fff;padding:clamp(20px,3.4vw,40px);margin-bottom:22px}
+.cover .co{display:flex;gap:8px;align-items:center;font-size:13px;opacity:.9}
+.cover .chip{background:rgba(255,255,255,.16);color:#fff}
+.cover h1{font-size:clamp(24px,3.2vw,34px);line-height:1.15;margin:10px 0 8px;color:#fff}
+.cover .sum{font-size:16px;margin:0 0 16px;opacity:.95;max-width:62ch}
+.cover table.meta{border-collapse:collapse;font-size:14px}
+.cover table.meta th{text-align:left;font-weight:500;color:rgba(255,255,255,.72)!important;padding:2px 16px 2px 0;vertical-align:top;white-space:nowrap}
+.cover table.meta td{padding:2px 0;color:#fff}
+.ytlink{display:inline-flex;align-items:center;gap:8px;margin-top:14px;background:#fff;color:#151B1A;text-decoration:none;font-weight:600;font-size:14px;padding:7px 12px;border-radius:9px}
+.md .slide{position:relative;border:1px solid var(--line);border-radius:12px;padding:clamp(16px,2.6vw,28px) clamp(16px,2.8vw,32px);margin:0 0 18px;background:var(--paper)}
+.md .slide .sn{font:600 12px "IBM Plex Mono",monospace;color:var(--accent);letter-spacing:.04em;margin-bottom:2px}
+.md .slide h2{font-size:21px;margin:0 0 10px;padding:0;border:0;line-height:1.3}
+.md .key{font-size:17px;font-weight:600;line-height:1.5;margin:4px 0 14px;padding:10px 14px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0}
+.md h3{font-size:15.5px;color:var(--accent);margin:16px 0 4px}
+.md ul ul,.md ol ul{color:var(--muted);font-size:14.5px}
+.md .tbl{overflow-x:auto}
+.md figure{max-width:760px}
+.md figure img{max-height:520px;object-fit:contain;background:#fff}
+.figbtn{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:6px;font-size:12px;padding:1px 8px;margin-left:auto}
+.figbtn+.figbtn{margin-left:4px}
+.foot{margin-top:18px}
+.estimate{border:1px solid var(--line);background:var(--sunk);border-radius:10px;padding:10px 12px;font-size:14px}
+.cropwrap{position:relative;user-select:none;touch-action:none;cursor:crosshair;border-radius:8px;overflow:hidden;background:#000}
+.cropwrap img{display:block;width:100%;pointer-events:none}
+.cropbox{position:absolute;border:2px solid #5FD3B6;box-shadow:0 0 0 9999px rgba(0,0,0,.55)}
+
 /* ---------- dialogs & popovers ---------- */
 dialog{border:0;border-radius:16px;padding:0;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px)}
 dialog::backdrop{background:rgba(10,16,14,.45)}
@@ -107,11 +136,16 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px)}
   .main{padding-bottom:110px}
 }
 @media print{
+  @page{size:A4 landscape;margin:12mm}
   body{background:#fff}
-  .top,.side,.left,.steps,.doc-tools,.mhead,.notice,.toast,.scrim{display:none!important}
+  .top,.side,.left,.steps,.doc-tools,.mhead,.notice,.toast,.scrim,.figbtn,.foot{display:none!important}
   .app,.mgrid{display:block} .main{padding:0;max-width:none}
   .paper{border:0;box-shadow:none;padding:0;color:#000;background:#fff}
-  .md figure{break-inside:avoid} .md .ts{background:none;color:#555;padding:0}
+  .cover{-webkit-print-color-adjust:exact;print-color-adjust:exact;break-after:page;min-height:60vh}
+  .md .slide{break-before:page;border:0;padding:0;margin:0}
+  .md .key{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .md figure{break-inside:avoid} .md figure img{max-height:120mm}
+  .md .ts{background:none;color:#555;padding:0}
 }
 </style>
 

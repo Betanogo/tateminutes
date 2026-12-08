@@ -213,7 +213,7 @@ function renderNew() {
     $("#selPj").innerHTML = pjs.map(p => `<option value="${p.id}" ${p.id === lastPj?.id ? "selected" : ""}>${esc(p.name)}</option>`).join("") + `<option value="__new">+ 새 프로젝트…</option>`;
     tplNote();
   };
-  const tplNote = () => { const pj = pjById($("#selPj").value), t = effTpl(pj); $("#tplNote").innerHTML = `양식: <b>${esc(pj?.inherit === false ? "프로젝트 전용" : PRESETS[t.preset]?.name || "사용자 지정")}</b> · ${esc(LANGS[t.lang] || "")} · 스크린샷 최대 ${t.shots}장`; $("#inAtt").placeholder = t.attendees ? "기본: " + t.attendees : "쉼표로 구분 · 이름을 알면 AI가 화자를 맞춰요"; };
+  const tplNote = () => { const pj = pjById($("#selPj").value), t = effTpl(pj); $("#tplNote").innerHTML = `양식: <b>${esc(pj?.inherit === false ? "프로젝트 전용" : PRESETS[t.preset]?.name || "사용자 지정")}</b> · ${esc(LANGS[t.lang] || "")} · 스크린샷 ${+t.shots ? "최대 " + t.shots + "장" : "필요한 만큼"}`; $("#inAtt").placeholder = t.attendees ? "기본: " + t.attendees : "쉼표로 구분 · 이름을 알면 AI가 화자를 맞춰요"; };
   $("#selCo").onchange = fillPj;
   $("#selPj").onchange = async () => { if ($("#selPj").value === "__new") { const id = await editProject(null, $("#selCo").value); fillPj(); if (id) $("#selPj").value = id; } tplNote(); };
   fillPj();
@@ -316,7 +316,7 @@ function renderSteps() {
     if (a === "file") reattach(m);
     if (a === "auth") { await gSignIn().catch(err => toast(err.message)); for (const u of upMgr.list) if (u.state === "needauth") { u.state = "queued"; await upMgr.save(u); } upMgr.kick(); }
     if (a === "yt") { const src = await getSource(m.id); if (!src) return reattach(m, true); if (!gValid()) await gSignIn().catch(() => {}); await upMgr.add(m, src); setStep(m, "youtube", "run", 0, "대기 중"); }
-    if (a === "gen") S.set.mode === "claude" ? claudeFlow(m) : generateMinutes(m);
+    if (a === "gen") regenDialog(m);
   };
 }
 function reattach(m, thenUpload) {
@@ -337,7 +337,7 @@ let leftTab = "tr";
 function renderSide() {
   const el = $("#left"); if (!el) return;
   el.innerHTML = `<div class="player" id="player"></div><div class="ptools" id="ptools"></div>
-    <div class="tabs" role="tablist"><button role="tab" data-t="tr" aria-selected="${leftTab === "tr"}">대본</button><button role="tab" data-t="fr" aria-selected="${leftTab === "fr"}">스크린샷 후보</button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-t="tr" aria-selected="${leftTab === "tr"}">대본</button><button role="tab" data-t="fr" aria-selected="${leftTab === "fr"}">스크린샷 후보</button><button role="tab" data-t="mat" aria-selected="${leftTab === "mat"}">자료${(S.cur?.materials || []).length ? " " + S.cur.materials.length : ""}</button></div>
     <div class="pane" id="pane"></div>`;
   el.querySelector(".tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (b) { leftTab = b.dataset.t; renderSide(); } };
   renderPlayer(); renderPane();
@@ -406,9 +406,14 @@ async function renderPane() {
     const segs = m.transcript?.segments || [];
     el.innerHTML = segs.length ? segs.map(s => { const sp = m.transcript.speakers[s.speaker] || { name: s.speaker, c: 0 }; return `<div class="seg-row" data-s="${s.start}"><button class="tm mono" data-t="${s.start}">${fmtTime(s.start)}</button><div><button class="sp" data-sp="${esc(s.speaker)}" style="color:var(--s${sp.c % 8})" title="화자 이름 바꾸기">${esc(sp.name)}</button><div>${esc(s.text)}</div></div></div>`; }).join("")
       : `<div class="empty small">${m.steps.transcribe.state === "run" ? "전사 중이에요…" : "아직 대본이 없어요."}</div>`;
+  } else if (leftTab === "mat") {
+    const used = new Set([...(m.minutes?.md || "").matchAll(/\{\{SHOT:([FTM][\d.]+)\}\}/g)].map(x => x[1]));
+    const list = m.materials || [];
+    el.innerHTML = `<div style="padding:12px 12px 0"><button class="btn sm primary" data-addmat>자료 올리기 (이미지 · PDF · 메모)</button><p class="small muted" style="margin:6px 0 0">회의 후 받은 슬라이드나 도식을 올리면, 다시 만들 때 화면 캡처보다 선명한 자료로 넣어요.</p></div>` +
+      (list.length ? `<div class="cands">${list.map(x => x.data ? `<div class="cand ${used.has(x.id) ? "used" : ""}"><img src="${x.data}" alt="${x.id}" loading="lazy" data-zoom><div class="bar"><span class="small" title="${esc(x.name)}">${x.id}${x.page ? " · p." + x.page : ""}</span><span>${used.has(x.id) ? `<span class="small" style="color:var(--accent)">사용 중</span>` : `<button data-insm="${x.id}">넣기</button>`} <button data-delm="${x.id}" style="background:none;color:var(--bad)" aria-label="삭제">✕</button></span></div></div>` : `<div class="cand" style="padding:10px"><b class="small">${esc(x.name)}</b><div class="small faint">텍스트 메모 · ${Math.round(x.text.length / 100) / 10}k자</div><div class="bar"><span></span><button data-delm="${x.id}" style="background:none;color:var(--bad)">✕</button></div></div>`).join("")}</div>` : `<div class="empty small">아직 올린 자료가 없어요.</div>`);
   } else {
     const rec = await dbGet("frames", m.id).catch(() => null);
-    const used = new Set([...(m.minutes?.md || "").matchAll(/\{\{SHOT:([FT][\d.]+)\}\}/g)].map(x => x[1]));
+    const used = new Set([...(m.minutes?.md || "").matchAll(/\{\{SHOT:([FTM][\d.]+)\}\}/g)].map(x => x[1]));
     const list = rec?.list || Object.entries(m.shots || {}).map(([id, s]) => ({ id, t: s.t, data: s.data }));
     el.innerHTML = list.length ? `<div class="cands">${list.map(f => `<div class="cand ${used.has(f.id) ? "used" : ""}"><img src="${f.data}" alt="${f.id}" loading="lazy" data-zoom><div class="bar"><button class="tm mono" data-t="${f.t}" style="background:none;color:var(--accent);padding:0">${f.id} · ${fmtTime(f.t)}</button>${used.has(f.id) ? `<span class="small" style="color:var(--accent)">사용 중</span>` : `<button data-ins="${f.id}">넣기</button>`}</div></div>`).join("")}</div>`
       : `<div class="empty small">${m.steps.frames.state === "run" ? "화면을 분석하는 중이에요…" : "스크린샷 후보가 없어요. 이 기기에서 분석한 회의만 후보가 보여요."}</div>`;
@@ -417,9 +422,12 @@ async function renderPane() {
     const tb = e.target.closest("[data-t]"); if (tb) return seek(+tb.dataset.t);
     const z = e.target.closest("[data-zoom]"); if (z) return lightbox(z.src);
     const sp = e.target.closest("[data-sp]"); if (sp) return renameSpeaker(m, sp.dataset.sp);
+    if (e.target.closest("[data-addmat]")) return pickMaterials(m);
+    const im = e.target.closest("[data-insm]"); if (im) { const x = m.materials.find(y => y.id === im.dataset.insm); return insertShot(m, x.id, { t: null, caption: x.name + (x.page ? " p." + x.page : ""), data: x.data, src: x.id }); }
+    const dm = e.target.closest("[data-delm]"); if (dm) { m.materials = m.materials.filter(y => y.id !== dm.dataset.delm); saveMeeting(m); return renderSide(); }
     const ins = e.target.closest("[data-ins]"); if (ins) {
       const rec = await dbGet("frames", m.id); const f = rec.list.find(x => x.id === ins.dataset.ins);
-      insertShot(m, f.id, { t: f.t, caption: "", data: f.data });
+      insertShot(m, f.id, { t: f.t, caption: "", data: await shrink(f.data, 1600, 0.84), src: f.id });
     }
   };
 }
@@ -441,7 +449,7 @@ function insertShot(m, id, shot) {
   if (S.editing && ta) { const p = ta.selectionStart; ta.value = ta.value.slice(0, p) + tok + ta.value.slice(p); m.minutes.md = ta.value; }
   else {
     const lines = m.minutes.md.split("\n"); let at = -1;
-    lines.forEach((l, i) => { for (const x of l.matchAll(/\[(\d{1,2}(?::\d{2}){1,2})\]/g)) if (parseTime(x[1]) <= shot.t) at = i; });
+    if (shot.t != null) lines.forEach((l, i) => { for (const x of l.matchAll(/\[(\d{1,2}(?::\d{2}){1,2})\]/g)) if (parseTime(x[1]) <= shot.t) at = i; });
     if (at < 0) lines.push(tok.trim()); else lines.splice(at + 1, 0, tok.trim());
     m.minutes.md = lines.join("\n");
   }
@@ -452,43 +460,52 @@ async function captureNow(m) {
   const v = PL.v; if (!v) return;
   if (!m.minutes) return toast("회의록이 생기면 캡처를 넣을 수 있어요");
   v.pause();
-  const c = document.createElement("canvas"), w = Math.min(1280, v.videoWidth); c.width = w; c.height = Math.round(w * v.videoHeight / v.videoWidth);
+  const c = document.createElement("canvas"), w = Math.min(1920, v.videoWidth); c.width = w; c.height = Math.round(w * v.videoHeight / v.videoWidth);
   c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
   const data = c.toDataURL("image/jpeg", 0.82), t = v.currentTime;
   const r = await ask({ title: "화면 캡처 넣기", html: `<img src="${data}" alt="" style="width:100%;border-radius:8px;border:1px solid var(--line)"><label class="f">설명 (선택)<input type="text" name="cap" placeholder="예: 3분기 매출 슬라이드"></label><p class="small muted" style="margin:0">${fmtTime(t)} 지점 · 그 시간대 내용 바로 뒤에 들어가요</p>`, ok: "넣기" });
   if (!r) return;
-  insertShot(m, "T" + Math.round(t), { t, caption: r.cap || "", data });
+  insertShot(m, "T" + Math.round(t), { t, caption: r.cap || "", data, src: "T" + Math.round(t) });
 }
 
-/* ---------- the minutes document ---------- */
+/* ---------- the minutes document: a cover + one "slide" per ## section ---------- */
+const TS_RE = /\s?\[(\d{1,2}(?::\d{2}){1,2})\](?!\()/g;
+const stripTs = s => String(s).replace(TS_RE, "");
 function inl(s) {
-  return esc(s)
+  let h = esc(S.set.showTs ? s : stripTs(s))
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)([^*]+?)\*(?!\*)/g, "$1<i>$2</i>")
     .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/\[(\d{1,2}(?::\d{2}){1,2})\]/g, (_, t) => `<button class="ts" data-t="${parseTime(t)}" title="영상에서 보기">${t}</button>`);
+    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  if (S.set.showTs) h = h.replace(/\[(\d{1,2}(?::\d{2}){1,2})\]/g, (_, t) => `<button class="ts" data-t="${parseTime(t)}" title="영상에서 보기">${t}</button>`);
+  return h;
 }
 function mdToHtml(md, m, opt = {}) {
   const lines = String(md || "").replace(/\r/g, "").split("\n"), out = [];
-  let i = 0, para = [];
+  let i = 0, para = [], slideOpen = false, n = 0;
   const flushP = () => { if (para.length) { out.push(`<p>${para.map(inl).join("<br>")}</p>`); para = []; } };
   while (i < lines.length) {
     const l = lines[i], tr = l.trim();
     let mm;
     if (!tr) { flushP(); i++; continue; }
-    if ((mm = /^\{\{SHOT:([FT][\d.]+)\}\}$/.exec(tr))) {
+    if ((mm = /^\{\{SHOT:([FTM][\d.]+)\}\}$/.exec(tr))) {
       flushP(); const s = m.shots?.[mm[1]];
-      out.push(s ? `<figure><img src="${s.data}" alt="${esc(s.caption)}" data-zoom><figcaption><button class="ts" data-t="${s.t}">${fmtTime(s.t)}</button><span>${esc(s.caption)}</span></figcaption></figure>` : `<div class="missing">스크린샷 ${esc(mm[1])}을 찾을 수 없어요</div>`);
+      out.push(s ? `<figure data-id="${mm[1]}"><img src="${s.data}" alt="${esc(s.caption)}" data-zoom><figcaption>${S.set.showTs && s.t != null ? `<button class="ts" data-t="${s.t}">${fmtTime(s.t)}</button>` : ""}<span>${esc(s.caption)}</span>${opt.ui ? `<button class="figbtn" data-crop="${mm[1]}" title="필요한 부분만 자르기">자르기</button><button class="figbtn" data-uncrop="${mm[1]}" title="원래 크기로">원본</button>` : ""}</figcaption></figure>` : `<div class="missing">이미지 ${esc(mm[1])}을 찾을 수 없어요</div>`);
       i++; continue;
     }
-    if ((mm = /^(#{1,4})\s+(.*)$/.exec(tr))) { flushP(); const lv = Math.min(3, Math.max(2, mm[1].length + (mm[1].length === 1 ? 1 : 0))); out.push(`<h${lv}>${inl(mm[2])}</h${lv}>`); i++; continue; }
+    if ((mm = /^(#{1,4})\s+(.*)$/.exec(tr))) {
+      flushP();
+      if (mm[1].length <= 2) { if (slideOpen) out.push("</section>"); n++; slideOpen = true; out.push(`<section class="slide"><div class="sn">${pad2(n)}</div><h2>${inl(mm[2])}</h2>`); }
+      else out.push(`<h3>${inl(mm[2])}</h3>`);
+      i++; continue;
+    }
+    if (/^>\s?/.test(tr)) { flushP(); const q = []; while (i < lines.length && /^>\s?/.test(lines[i].trim())) q.push(lines[i++].trim().replace(/^>\s?/, "")); out.push(`<p class="key">${q.map(inl).join("<br>")}</p>`); continue; }
     if (/^\|/.test(tr)) {
       flushP(); const rows = [];
       while (i < lines.length && /^\|/.test(lines[i].trim())) { rows.push(lines[i].trim()); i++; }
       const cells = r => r.replace(/^\||\|$/g, "").split("|").map(c => c.trim());
       const hasHead = rows[1] && /^\|?\s*:?-{2,}/.test(rows[1]);
       const head = hasHead ? cells(rows[0]) : null, body = rows.slice(hasHead ? 2 : 0).map(cells);
-      out.push(`<table>${head ? `<thead><tr>${head.map(c => `<th>${inl(c)}</th>`).join("")}</tr></thead>` : ""}<tbody>${body.map(r => `<tr>${r.map(c => `<td>${inl(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      out.push(`<div class="tbl"><table>${head ? `<thead><tr>${head.map(c => `<th>${inl(c)}</th>`).join("")}</tr></thead>` : ""}<tbody>${body.map(r => `<tr>${r.map(c => `<td>${inl(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
       continue;
     }
     if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
@@ -505,7 +522,7 @@ function mdToHtml(md, m, opt = {}) {
     }
     para.push(tr); i++;
   }
-  flushP();
+  flushP(); if (slideOpen) out.push("</section>");
   return out.join("").replace(/<(ul|ol)><\/li>/g, "<$1>");
 }
 function headerRows(m) {
@@ -515,11 +532,17 @@ function headerRows(m) {
   const all = [...new Set([...keys, ...Object.keys(h)])];
   return all.map(k => [k, h[k] || fallback(k) || ""]).filter(([, v]) => v);
 }
+function coverHtml(m) {
+  const c = coById(m.companyId), p = pjById(m.projectId);
+  return `<header class="cover"><div class="co">${c ? `<span class="chip"><span class="sw" style="background:${c.color}"></span>${esc(c.name)}</span>` : ""}${p ? `<span>${esc(p.name)}</span>` : ""}</div>
+    <h1>${esc(m.minutes.title || m.title)}</h1>${m.minutes.summary ? `<p class="sum">${esc(m.minutes.summary)}</p>` : ""}
+    <table class="meta">${headerRows(m).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>
+    ${m.youtube?.videoId ? `<a class="ytlink" href="https://youtu.be/${esc(m.youtube.videoId)}" target="_blank" rel="noopener">${ICON.yt} 회의 녹화 보기</a>` : ""}</header>`;
+}
 function renderDoc() {
   const m = S.cur, el = $("#docWrap"); if (!m || !el) return;
-  const c = coById(m.companyId), p = pjById(m.projectId);
   if (S.gen?.[m.id]) {
-    el.innerHTML = `<div class="paper"><div class="gen"><div class="spinner"></div><b>Claude가 회의록을 쓰는 중이에요</b><span class="small" id="genT">0초</span><span class="small faint">${modelName(S.set.model)} · 대본과 스크린샷 후보를 같이 보고 있어요</span></div></div>`;
+    el.innerHTML = `<div class="paper"><div class="gen"><div class="spinner"></div><b>Claude가 회의록을 ${m.steps.minutes.msg?.includes("고치") ? "고치는" : "쓰는"} 중이에요</b><span class="small" id="genT">0초</span><span class="small faint">대본, 화면 캡처, 올린 자료를 같이 보고 있어요</span></div></div>`;
     const t0 = S.gen[m.id]; const tick = setInterval(() => { const e = $("#genT"); if (!e || !S.gen?.[m.id]) return clearInterval(tick); e.textContent = Math.round((Date.now() - t0) / 1000) + "초"; }, 1000);
     return;
   }
@@ -527,82 +550,208 @@ function renderDoc() {
     const ready = !!m.transcript;
     el.innerHTML = `<div class="paper"><div class="gen">
       <b style="color:var(--paper-ink);font-size:17px">${ready ? "회의록을 만들 준비가 됐어요" : "대본이 준비되면 회의록을 만들어요"}</b>
-      <span class="small">${ready ? `양식: ${esc(effTpl(p).company || "")} ${p ? "· " + esc(p.name) : ""} — ${esc(LANGS[effTpl(p).lang] || "")}` : "전사가 끝나면 자동으로 이어져요."}</span>
-      ${ready ? `<div class="row" style="justify-content:center"><button class="btn primary" id="bGenApi">API로 생성 (${modelName(S.set.model)})</button><button class="btn" id="bGenClaude">Claude 구독으로 만들기</button></div>
-      <button class="btn ghost small" id="bPaste">Claude 결과 붙여넣기</button>` : ""}</div></div>`;
-    $("#bGenApi")?.addEventListener("click", () => generateMinutes(m));
-    $("#bGenClaude")?.addEventListener("click", () => claudeFlow(m));
+      <span class="small">${ready ? `${esc(effTpl(pjById(m.projectId)).company || "")} 양식 · ${esc(LANGS[effTpl(pjById(m.projectId)).lang] || "")} · 스크린샷은 필요한 만큼` : "전사가 끝나면 자동으로 이어져요."}</span>
+      ${ready ? `<div class="row" style="justify-content:center"><button class="btn primary" id="bGen">회의록 만들기…</button><button class="btn" id="bMat">자료 먼저 올리기</button></div><button class="btn ghost small" id="bPaste">Claude 결과 붙여넣기</button>` : ""}</div></div>`;
+    $("#bGen")?.addEventListener("click", () => regenDialog(m));
+    $("#bMat")?.addEventListener("click", () => pickMaterials(m));
     $("#bPaste")?.addEventListener("click", () => pasteResult(m));
     return;
   }
   const tools = `<div class="doc-tools">
     <button class="btn sm ${S.editing ? "primary" : ""}" id="bEdit">${S.editing ? "편집 완료" : "편집"}</button>
+    <button class="btn sm" id="bRegen" title="같은 대본·자료로 다시 만들거나 고치기">다시 만들기…</button>
+    <button class="btn sm" id="bMat">자료 추가</button>
+    <span class="spacer"></span>
+    <button class="btn sm ghost" id="bTs" aria-pressed="${S.set.showTs}" title="[12:34] 시간 표시">${S.set.showTs ? "타임태그 숨기기" : "타임태그 보이기"}</button>
+    ${(m.versions || []).length ? `<button class="btn sm ghost" id="bVer">이전 버전 (${m.versions.length})</button>` : ""}
     <button class="btn sm" id="bCopy" title="Outlook·Gmail·Teams에 그대로 붙여넣기">이메일용 복사</button>
-    <button class="btn sm" id="bDocx">Word</button><button class="btn sm" id="bMd">Markdown</button><button class="btn sm" id="bPrint">PDF / 인쇄</button>
-    <span class="spacer"></span><button class="btn sm ghost" id="bRegen">다시 생성…</button></div>`;
-  const head = `<div class="dochead"><div class="co">${c ? `<span class="chip"><span class="sw" style="background:${c.color}"></span>${esc(c.name)}</span>` : ""}${p ? esc(p.name) : ""}</div><h1>${esc(m.minutes.title || m.title)}</h1>
-    <table class="meta">${headerRows(m).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table></div>`;
+    <button class="btn sm" id="bPrint">PDF</button><button class="btn sm" id="bDocx">Word</button><button class="btn sm ghost" id="bMd">MD</button></div>`;
   if (S.editing) {
-    const tpl = effTpl(p), keys = [...new Set([...tpl.header.split("\n").map(s => s.trim()).filter(Boolean), ...Object.keys(m.minutes.header || {})])];
+    const tpl = effTpl(pjById(m.projectId)), keys = [...new Set([...tpl.header.split("\n").map(s => s.trim()).filter(Boolean), ...Object.keys(m.minutes.header || {})])];
     el.innerHTML = tools + `<div class="paper"><label class="f">문서 제목<input type="text" id="edTitle" value="${esc(m.minutes.title || m.title)}"></label>
+      <label class="f" style="margin-top:10px">한 줄 요약<input type="text" id="edSum" value="${esc(m.minutes.summary || "")}"></label>
       <div class="grid2" style="margin:12px 0">${keys.map(k => `<label class="f">${esc(k)}<input type="text" data-hk="${esc(k)}" value="${esc(m.minutes.header?.[k] || "")}"></label>`).join("")}</div>
       <textarea class="editor" id="mdEdit" spellcheck="false">${esc(m.minutes.md)}</textarea>
-      <p class="small muted">## 제목, - 목록, | 표 |, **굵게**, [12:34] 영상 시간, {{SHOT:F03}} 스크린샷. 왼쪽 '스크린샷 후보'의 넣기를 누르면 커서 위치에 들어가요.</p></div>`;
+      <p class="small muted">## 슬라이드 제목 · > 핵심 메시지 · ### 소주제 · - 목록 · | 표 | · **굵게** · [12:34] 영상 시간 · {{SHOT:F03}} 이미지. 왼쪽 '스크린샷 후보'나 '자료'에서 넣기를 누르면 커서 위치에 들어가요.</p></div>`;
     const ta = $("#mdEdit"); ta.style.height = Math.max(innerHeight * 0.62, ta.scrollHeight + 20) + "px";
     ta.oninput = () => { m.minutes.md = ta.value; saveMeeting(m); };
     $("#edTitle").oninput = e => { m.minutes.title = e.target.value; saveMeeting(m); };
+    $("#edSum").oninput = e => { m.minutes.summary = e.target.value; saveMeeting(m); };
     $$("[data-hk]").forEach(i => i.oninput = () => { m.minutes.header = { ...(m.minutes.header || {}), [i.dataset.hk]: i.value }; saveMeeting(m); });
-  } else el.innerHTML = tools + `<article class="paper">${head}<div class="md" id="mdView">${mdToHtml(m.minutes.md, m)}</div><p class="small faint" style="margin-top:28px">TateMinutes · ${m.minutes.model === "claude.ai" ? "Claude 구독" : modelName(m.minutes.model)} · ${new Date(m.minutes.at).toLocaleString("ko-KR")}</p></article>`;
-  $("#bEdit").onclick = () => { S.editing = !S.editing; if (!S.editing) { const u = new Set([...m.minutes.md.matchAll(/\{\{SHOT:([FT][\d.]+)\}\}/g)].map(x => x[1])); for (const k of Object.keys(m.shots)) if (!u.has(k)) delete m.shots[k]; saveMeeting(m); renderPane(); } renderDoc(); };
+  } else el.innerHTML = tools + `<article class="paper deck">${coverHtml(m)}<div class="md" id="mdView">${mdToHtml(m.minutes.md, m, { ui: true })}</div><p class="small faint foot">TateMinutes · ${m.minutes.model === "claude.ai" ? "Claude 구독" : modelName(m.minutes.model)} · ${new Date(m.minutes.at).toLocaleString("ko-KR")}</p></article>`;
+  $("#bEdit").onclick = () => { S.editing = !S.editing; if (!S.editing) { pruneShots(m); saveMeeting(m); renderPane(); } renderDoc(); };
+  $("#bRegen").onclick = () => regenDialog(m);
+  $("#bMat").onclick = () => pickMaterials(m);
+  $("#bTs").onclick = () => { S.set.showTs = !S.set.showTs; saveSet(); renderDoc(); };
+  $("#bVer")?.addEventListener("click", e => versionsPop(e.currentTarget, m));
   $("#bCopy").onclick = () => copyRich(m);
   $("#bDocx").onclick = () => exportDocx(m).catch(e => toast("Word 만들기 실패: " + e.message));
   $("#bMd").onclick = () => exportMd(m);
-  $("#bPrint").onclick = () => { S.editing = false; renderDoc(); setTimeout(() => print(), 100); };
-  $("#bRegen").onclick = e => openPop(e.currentTarget, `<button class="mi" data-a="api">API로 다시 생성 (${modelName(S.set.model)})</button><button class="mi" data-a="claude">Claude 구독으로 다시 만들기</button><button class="mi" data-a="paste">Claude 결과 붙여넣기</button><button class="mi" data-a="prompt">프롬프트만 복사 (claude.ai 채팅용, 이미지 제외)</button><div class="hr"></div><p class="small faint" style="margin:4px 8px">다시 만들면 지금 편집한 내용은 사라져요.</p>`, pp => pp.onclick = ev => {
-    const a = ev.target.closest("[data-a]")?.dataset.a; if (!a) return; closePop();
-    if (a === "api") generateMinutes(m); if (a === "claude") claudeFlow(m); if (a === "paste") pasteResult(m); if (a === "prompt") copyPrompt(m);
+  $("#bPrint").onclick = () => { S.editing = false; renderDoc(); const t = document.title; document.title = fileBase(m); setTimeout(() => { print(); document.title = t; }, 150); };
+  el.onclick = e => {
+    const t = e.target.closest(".ts"); if (t) return seek(+t.dataset.t);
+    const c = e.target.closest("[data-crop]"); if (c) return cropDialog(m, c.dataset.crop);
+    const u = e.target.closest("[data-uncrop]"); if (u) return uncrop(m, u.dataset.uncrop);
+    const z = e.target.closest("[data-zoom]"); if (z) lightbox(z.src);
+  };
+}
+function versionsPop(btn, m) {
+  openPop(btn, `<b>이전 버전</b><p class="small faint" style="margin:4px 0 8px">새로 만들거나 고칠 때마다 직전 버전이 최대 5개까지 보관돼요.</p>${m.versions.map((v, i) => `<button class="mi" data-v="${i}"><span>${new Date(v.minutes.at).toLocaleString("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span><span class="small faint">${v.minutes.model === "claude.ai" ? "Claude 구독" : modelName(v.minutes.model)}${v.minutes.instruction ? " · " + esc(v.minutes.instruction.slice(0, 30)) : ""}</span></button>`).join("")}`, p => p.onclick = e => {
+    const b = e.target.closest("[data-v]"); if (!b) return; closePop();
+    const v = m.versions[+b.dataset.v]; m.versions.splice(+b.dataset.v, 1);
+    keepVersion(m); m.minutes = v.minutes; pruneShots(m); saveMeeting(m); renderDoc(); renderPane(); toast("그 버전으로 되돌렸어요 (지금 버전은 이전 버전에 보관됨)");
   });
-  el.onclick = e => { const t = e.target.closest(".ts"); if (t) return seek(+t.dataset.t); const z = e.target.closest("[data-zoom]"); if (z) lightbox(z.src); };
+}
+
+/* ---------- make again / revise, with a cost estimate first ---------- */
+async function regenDialog(m) {
+  if (!m.transcript) return toast("대본이 먼저 있어야 해요");
+  const frames = (await dbGet("frames", m.id).catch(() => null))?.list?.length || 0, mats = (m.materials || []).length;
+  const has = !!m.minutes;
+  const html = `
+    ${has ? `<div class="seg" id="rgMode"><button type="button" data-v="revise" aria-pressed="true">지금 회의록 고치기</button><button type="button" data-v="new" aria-pressed="false">처음부터 새로 쓰기</button></div>
+    <p class="small muted" style="margin:0" id="rgHelp"></p>` : ""}
+    <label class="f">원하는 점 (선택)<textarea name="ins" rows="3" placeholder="예: 결정 사항을 더 강조해 줘 / 2번 안건을 더 자세히 / 영어로 / 올린 PDF 도식 위주로 다시 정리"></textarea></label>
+    <div class="grid2">
+      <label class="f">AI<select name="via"><option value="api" ${S.set.mode === "api" ? "selected" : ""}>Anthropic API</option><option value="claude" ${S.set.mode === "claude" ? "selected" : ""}>Claude 구독 (claude.ai)</option></select></label>
+      <label class="f">모델 (API)<select name="model">${["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"].map(x => `<option value="${x}" ${x === S.set.model ? "selected" : ""}>${modelName(x)}</option>`).join("")}</select></label>
+    </div>
+    <label class="check"><input type="checkbox" name="fr" ${frames ? "checked" : "disabled"}> 화면 캡처 후보 ${frames}장 보내기 ${frames ? "" : "<span class='faint'>(이 기기에 없음)</span>"}</label>
+    <label class="check"><input type="checkbox" name="mt" ${mats ? "checked" : "disabled"}> 올린 자료 ${mats}개 보내기</label>
+    <div class="estimate" id="rgEst">계산 중…</div>`;
+  const d = $("#dlgAsk"); $("#askTitle").textContent = has ? "회의록 다시 만들기" : "회의록 만들기"; $("#askBody").innerHTML = html; $("#askOk").textContent = "만들기";
+  d.style.width = "min(620px,calc(100vw - 24px))"; d.returnValue = ""; d.showModal();
+  let mode = has ? "revise" : "new";
+  const form = $("#formAsk");
+  const upd = async () => {
+    $$("#rgMode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
+    if ($("#rgHelp")) $("#rgHelp").textContent = mode === "revise" ? "지금 회의록을 바탕으로 원하는 부분만 고쳐요. 대본·자료는 다시 쓰지만 전사는 다시 하지 않아요." : "같은 대본·캡처·자료로 처음부터 다시 써요. 지금 버전은 '이전 버전'에 남아요.";
+    const via = form.elements.via.value, model = form.elements.model.value;
+    form.elements.model.disabled = via !== "api";
+    const est = await estimateCost(m, { mode, model, frames: form.elements.fr.checked, materials: form.elements.mt.checked });
+    const left = anthLeft();
+    $("#rgEst").innerHTML = via === "api"
+      ? `예상 비용 <b>≈ ${fmtUSD(est.cost)}</b> <span class="faint">(${modelName(model)} · 입력 ~${Math.round(est.inTok / 1000)}k · 출력 ~${Math.round(est.outTok / 1000)}k 토큰 · 이미지 ${est.images}장)</span>${left != null ? `<br><span class="small">남은 잔액 ${fmtUSD(left)} → 약 ${fmtUSD(left - est.cost)}</span>` : ""}`
+      : `Claude 구독으로 처리 — API 크레딧 차감 없음 <span class="faint">(이미지 ${est.images}장)</span>`;
+    $("#askOk").textContent = via === "api" ? `만들기 (≈ ${fmtUSD(est.cost)})` : "패키지 만들기";
+  };
+  $("#rgMode")?.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { mode = b.dataset.v; upd(); } });
+  form.onchange = upd; upd();
+  d.addEventListener("close", () => {
+    form.onchange = null; d.style.width = "";
+    if (d.returnValue !== "ok") return;
+    const opts = { mode, instruction: form.elements.ins.value.trim(), model: form.elements.model.value, frames: form.elements.fr.checked, materials: form.elements.mt.checked };
+    if (form.elements.via.value === "claude") claudeFlow(m, opts); else generateMinutes(m, opts);
+  }, { once: true });
+}
+
+/* ---------- post-meeting materials: images, PDF pages, text notes ---------- */
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.394/build/";
+function pickMaterials(m) {
+  const i = document.createElement("input"); i.type = "file"; i.multiple = true; i.accept = "image/*,application/pdf,.pdf,.txt,.md,.csv";
+  i.onchange = () => i.files.length && addMaterials(m, [...i.files]);
+  i.click();
+}
+async function addMaterials(m, files) {
+  m.materials = m.materials || [];
+  const next = () => "M" + pad2((m.materials.reduce((a, x) => Math.max(a, +x.id.slice(1) || 0), 0)) + 1);
+  let added = 0;
+  for (const f of files) {
+    try {
+      if (/^image\//.test(f.type)) {
+        const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+        const data = await shrink(url, 1600, 0.85), img = new Image(); img.src = data; await img.decode();
+        m.materials.push({ id: next(), name: f.name, data, w: img.naturalWidth, h: img.naturalHeight }); added++;
+      } else if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+        toast(`${f.name} 페이지를 읽는 중…`);
+        const lib = await import(PDFJS + "pdf.min.mjs"); lib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
+        const pdf = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+        const pages = Math.min(pdf.numPages, 40);
+        for (let p = 1; p <= pages; p++) {
+          const page = await pdf.getPage(p), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(3, 1600 / vp0.width) });
+          const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+          await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+          const tc = await page.getTextContent().catch(() => null);
+          m.materials.push({ id: next(), name: f.name, page: p, data: c.toDataURL("image/jpeg", 0.85), w: c.width, h: c.height, text: tc ? tc.items.map(x => x.str).join(" ").slice(0, 4000) : "" }); added++;
+        }
+        if (pdf.numPages > 40) toast("PDF는 앞 40쪽까지만 넣었어요");
+      } else if (/^text\//.test(f.type) || /\.(txt|md|csv)$/i.test(f.name)) {
+        m.materials.push({ id: next(), name: f.name, text: (await f.text()).slice(0, 60000) }); added++;
+      } else toast(`${f.name}: 이미지, PDF, 텍스트만 올릴 수 있어요 (PPT는 PDF로 저장해서 올려 주세요)`);
+    } catch (e) { toast(`${f.name} 읽기 실패: ${e.message}`); }
+  }
+  if (!added) return;
+  saveMeeting(m, true); leftTab = "mat"; renderSide();
+  toast(`자료 ${added}개를 올렸어요`, m.minutes ? { label: "이 자료로 회의록 업데이트", fn: () => regenDialog(m) } : null, 9000);
+}
+
+/* ---------- crop an image to the part that matters ---------- */
+async function cropDialog(m, id) {
+  const s = m.shots[id]; if (!s) return;
+  const orig = (await originalFor(m, s.src || id, s.t)) || s.data;
+  const box = s.crop && s.data !== orig ? { ...s.crop } : { x: 0, y: 0, w: 1, h: 1 };
+  const d = $("#dlgAsk"); $("#askTitle").textContent = "필요한 부분만 자르기"; $("#askOk").textContent = "적용";
+  $("#askBody").innerHTML = `<div class="cropwrap" id="cw"><img src="${orig}" alt="" draggable="false"><div class="cropbox" id="cb"></div></div><p class="small muted" style="margin:0">드래그해서 남길 부분을 고르세요.</p><label class="f">설명<input type="text" name="cap" value="${esc(s.caption)}"></label>`;
+  d.style.width = "min(900px,calc(100vw - 24px))"; d.returnValue = ""; d.showModal();
+  const cw = $("#cw"), cb = $("#cb");
+  const draw = () => Object.assign(cb.style, { left: box.x * 100 + "%", top: box.y * 100 + "%", width: box.w * 100 + "%", height: box.h * 100 + "%" });
+  draw();
+  let st = null;
+  cw.onpointerdown = e => { const r = cw.getBoundingClientRect(); st = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; cw.setPointerCapture(e.pointerId); };
+  cw.onpointermove = e => { if (!st) return; const r = cw.getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    Object.assign(box, { x: Math.min(st.x, x), y: Math.min(st.y, y), w: Math.abs(x - st.x), h: Math.abs(y - st.y) }); draw(); };
+  cw.onpointerup = () => { st = null; if (box.w < 0.03 || box.h < 0.03) Object.assign(box, { x: 0, y: 0, w: 1, h: 1 }), draw(); };
+  d.addEventListener("close", async () => {
+    d.style.width = "";
+    if (d.returnValue !== "ok") return;
+    s.caption = $("#formAsk").elements.cap.value; s.crop = box; s.data = await cropImage(orig, box);
+    saveMeeting(m); renderDoc();
+  }, { once: true });
+}
+async function uncrop(m, id) {
+  const s = m.shots[id]; if (!s) return;
+  const orig = await originalFor(m, s.src || id, s.t);
+  if (!orig) return toast("원본 이미지가 이 기기에 없어요");
+  s.data = await shrink(orig, 1600, 0.84); s.crop = null; saveMeeting(m); renderDoc();
 }
 
 /* ---------- Claude subscription flow ---------- */
-async function claudeFlow(m) {
+async function claudeFlow(m, opts = {}) {
   if (!m.transcript) return toast("대본이 먼저 있어야 해요");
   toast("회의 패키지 만드는 중…");
-  const pkg = await buildPackage(m);
+  const pkg = await buildPackage(m, opts);
   const name = `${safeName(m.title)}.tateminutes.json`;
   download(name, JSON.stringify(pkg), "application/json");
-  setStep(m, "minutes", "wait", 0, "Claude 결과 붙여넣기 대기");
+  if (!m.minutes) setStep(m, "minutes", "wait", 0, "Claude 결과 붙여넣기 대기");
   const comp = S.set.companion;
   const r = await ask({ title: "Claude 구독으로 회의록 만들기", wide: true, ok: "결과 붙여넣기", html: `
     <ol style="margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px">
-      <li><b>${esc(name)}</b> 파일이 저장됐어요 (대본 + 스크린샷 후보 ${pkg.frames.length}장 + 이 프로젝트 양식).</li>
-      <li>${comp ? `<a href="${esc(comp)}" target="_blank" rel="noopener"><b>TateMinutes for Claude</b> 페이지 열기 ↗</a>` : "<b>TateMinutes for Claude</b> 페이지(claude.ai)를 열어요 — 주소를 설정에 넣어 두면 여기 링크가 생겨요"} → 파일을 넣고 <b>회의록 만들기</b>.</li>
+      <li><b>${esc(name)}</b> 파일이 저장됐어요 (대본 + 이미지 ${pkg.frames.length}장 + 양식${opts.instruction ? " + 요청사항" : ""}).</li>
+      <li>${comp ? `<a href="${esc(comp)}" target="_blank" rel="noopener"><b>TateMinutes for Claude</b> 페이지 열기 ↗</a>` : "<b>TateMinutes for Claude</b> 페이지(claude.ai)를 열어요"} → 파일을 넣고 <b>회의록 만들기</b>.</li>
       <li>거기서 <b>결과 복사</b>를 누르고, 아래에 붙여넣으세요.</li></ol>
     <label class="f">Claude 결과 (JSON)<textarea name="j" rows="6" placeholder='{"title": "...", "minutes_markdown": "..."}'></textarea></label>
     <p class="small faint" style="margin:0">Tate 님의 Claude 계정 사용량으로 처리돼요. API 크레딧은 차감되지 않아요.</p>` });
-  if (r && r.j.trim()) await applyPasted(m, r.j);
+  if (r && r.j.trim()) await applyPasted(m, r.j, opts);
 }
 async function pasteResult(m) {
   const r = await ask({ title: "Claude 결과 붙여넣기", html: `<label class="f">TateMinutes for Claude 에서 복사한 결과<textarea name="j" rows="10"></textarea></label>`, ok: "적용" });
   if (r && r.j.trim()) await applyPasted(m, r.j);
 }
-async function applyPasted(m, txt) {
+async function applyPasted(m, txt, opts = {}) {
   try {
     const s = txt.replace(/^[\s\S]*?```(?:json)?\s*/i, "").replace(/```[\s\S]*$/, "").trim() || txt;
     const obj = JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1));
     const r = obj.result || obj;
-    if (obj.meetingId && obj.meetingId !== m.id && !confirmSoft()) return;
-    const frames = await aiFrames(m, 960);
-    await applyResult(m, r, frames, { model: "claude.ai", cost: 0 });
+    if (obj.meetingId && obj.meetingId !== m.id) return toast("다른 회의의 결과예요 — 맞는 회의에서 붙여넣으세요");
+    const imgs = await aiImages(m, 960, opts);
+    await applyResult(m, r, imgs, { model: "claude.ai", cost: 0, mode: opts.mode || "new", instruction: opts.instruction || "" });
     toast("회의록을 적용했어요"); renderMeeting();
   } catch (e) { toast("결과를 읽지 못했어요: " + e.message); }
 }
-function confirmSoft() { toast("다른 회의의 결과예요 — 맞는 회의에서 붙여넣으세요"); return false; }
 async function copyPrompt(m) {
   const p = buildPrompt(m, []);
   const txt = `${p.system}\n\n${p.text}\n\nReturn ONLY one JSON object with keys title, summary, header, minutes_markdown, screenshots (use []), speakers.`;
-  try { await navigator.clipboard.writeText(txt); toast("프롬프트를 복사했어요 — claude.ai 새 채팅에 붙여넣고, 받은 JSON을 '결과 붙여넣기'로 가져오세요"); } catch { toast("복사 실패"); }
+  try { await navigator.clipboard.writeText(txt); toast("프롬프트를 복사했어요"); } catch { toast("복사 실패"); }
 }
 
 /* ---------- export ---------- */
@@ -610,7 +759,9 @@ const safeName = s => (s || "minutes").replace(/[\\/:*?"<>|#&']+/g, "_").replace
 function fileBase(m) { const t = effTpl(pjById(m.projectId)); return safeName((t.filename || "{date}_{title}").replace("{date}", m.date.replace(/-/g, "")).replace("{project}", t.project || "").replace("{company}", t.company || "").replace("{title}", m.minutes?.title || m.title)).replace(/_+/g, "_"); }
 const ytLink = (m, t) => m.youtube?.videoId ? `https://youtu.be/${m.youtube.videoId}?t=${Math.floor(t)}` : "";
 function emailHtml(m) {
-  let body = mdToHtml(m.minutes.md, m);
+  let body = mdToHtml(m.minutes.md, m).replace(/<section class="slide"><div class="sn">(\d+)<\/div>/g, "<div>").replace(/<\/section>/g, "</div>")
+    .replace(/<p class="key">/g, '<p style="font-size:15px;font-weight:600;border-left:4px solid #0E6B58;background:#E8F4F0;padding:8px 12px;margin:6px 0 10px">')
+    .replace(/<div class="tbl">/g, "<div>");
   body = body.replace(/<button class="ts" data-t="([\d.]+)"[^>]*>([^<]+)<\/button>/g, (_, t, lab) => { const u = ytLink(m, +t); return u ? `<a href="${u}" style="color:#0E6B58">${lab}</a>` : `<span style="color:#666">[${lab}]</span>`; })
     .replace(/<figure>/g, '<div style="margin:12px 0">').replace(/<\/figure>/g, "</div>").replace(/<img /g, '<img width="640" style="max-width:100%;border:1px solid #ddd;border-radius:6px" ')
     .replace(/<figcaption>/g, '<div style="font-size:12px;color:#555;margin-top:4px">').replace(/<\/figcaption>/g, "</div>")
@@ -618,12 +769,12 @@ function emailHtml(m) {
     .replace(/<h2>/g, '<h2 style="font-size:16px;margin:18px 0 6px;border-bottom:1px solid #ddd;padding-bottom:3px">').replace(/<h3>/g, '<h3 style="font-size:14px;margin:12px 0 4px">');
   const c = coById(m.companyId), p = pjById(m.projectId);
   return `<div style="font-family:'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',Arial,sans-serif;font-size:14px;line-height:1.55;color:#1b1f24">
-    <div style="font-size:12px;color:#666">${esc(c?.name || "")}${p ? " · " + esc(p.name) : ""}</div><h1 style="font-size:20px;margin:2px 0 8px">${esc(m.minutes.title || m.title)}</h1>
+    <div style="font-size:12px;color:#666">${esc(c?.name || "")}${p ? " · " + esc(p.name) : ""}</div><h1 style="font-size:20px;margin:2px 0 8px">${esc(m.minutes.title || m.title)}</h1>${m.minutes.summary ? `<p style="font-size:14px;color:#333;margin:0 0 8px">${esc(m.minutes.summary)}</p>` : ""}
     <table cellpadding="3" style="font-size:13px;border-collapse:collapse;margin-bottom:10px">${headerRows(m).map(([k, v]) => `<tr><td style="color:#666;padding-right:14px;vertical-align:top;white-space:nowrap"><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("")}</table>
     ${m.youtube?.videoId ? `<p style="font-size:13px">녹화: <a href="https://youtu.be/${m.youtube.videoId}">https://youtu.be/${m.youtube.videoId}</a></p>` : ""}${body}</div>`;
 }
 function plainText(m) {
-  return [m.minutes.title || m.title, ...headerRows(m).map(([k, v]) => `${k}: ${v}`), "", m.minutes.md.replace(/\{\{SHOT:([FT][\d.]+)\}\}/g, (_, id) => `[스크린샷: ${m.shots[id]?.caption || id}]`)].join("\n");
+  return [m.minutes.title || m.title, m.minutes.summary || "", ...headerRows(m).map(([k, v]) => `${k}: ${v}`), "", (S.set.showTs ? m.minutes.md : stripTs(m.minutes.md)).replace(/^>\s?/gm, "▶ ").replace(/\{\{SHOT:([FTM][\d.]+)\}\}/g, (_, id) => `[스크린샷: ${m.shots[id]?.caption || id}]`)].join("\n");
 }
 async function copyRich(m) {
   const html = emailHtml(m);
@@ -632,7 +783,7 @@ async function copyRich(m) {
 }
 function exportMd(m) {
   const md = `# ${m.minutes.title || m.title}\n\n| | |\n|---|---|\n${headerRows(m).map(([k, v]) => `| ${k} | ${v} |`).join("\n")}\n${m.youtube?.videoId ? `\n녹화: https://youtu.be/${m.youtube.videoId}\n` : ""}\n` +
-    m.minutes.md.replace(/\{\{SHOT:([FT][\d.]+)\}\}/g, (_, id) => { const s = m.shots[id]; return s ? `![${s.caption || id}](${s.data})\n*${fmtTime(s.t)} ${s.caption || ""}*` : ""; })
+    (S.set.showTs ? m.minutes.md : stripTs(m.minutes.md)).replace(/\{\{SHOT:([FTM][\d.]+)\}\}/g, (_, id) => { const s = m.shots[id]; return s ? `![${s.caption || id}](${s.data})\n*${S.set.showTs && s.t != null ? fmtTime(s.t) + " " : ""}${s.caption || ""}*` : ""; })
       .replace(/\[(\d{1,2}(?::\d{2}){1,2})\](?!\()/g, (x, t) => { const u = ytLink(m, parseTime(t)); return u ? `[${t}](${u})` : x; });
   download(fileBase(m) + ".md", md, "text/markdown");
 }
@@ -663,16 +814,18 @@ async function exportDocx(m) {
     new D.TableCell({ width: { size: 22, type: D.WidthType.PERCENTAGE }, shading: { fill: "EEF2F1" }, children: [new D.Paragraph({ children: [new D.TextRun({ text: k, bold: true })] })] }),
     new D.TableCell({ children: [new D.Paragraph(v)] })] })) }));
   if (m.youtube?.videoId) kids.push(new D.Paragraph({ spacing: { before: 120 }, children: [new D.TextRun("녹화: "), new D.ExternalHyperlink({ link: `https://youtu.be/${m.youtube.videoId}`, children: [new D.TextRun({ text: `https://youtu.be/${m.youtube.videoId}`, style: "Hyperlink" })] })] }));
-  const lines = m.minutes.md.replace(/\r/g, "").split("\n");
+  if (m.minutes.summary) kids.splice(2, 0, new D.Paragraph({ spacing: { after: 160 }, children: [new D.TextRun({ text: m.minutes.summary, italics: true, color: "333333" })] }));
+  const lines = (S.set.showTs ? m.minutes.md : stripTs(m.minutes.md)).replace(/\r/g, "").split("\n");
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i], tr = l.trim(); let x;
     if (!tr) continue;
-    if ((x = /^\{\{SHOT:([FT][\d.]+)\}\}$/.exec(tr))) {
+    if ((x = /^>\s?(.*)$/.exec(tr))) { kids.push(new D.Paragraph({ spacing: { before: 80, after: 140 }, shading: { fill: "E8F4F0" }, border: { left: { style: D.BorderStyle.SINGLE, size: 24, color: "0E6B58", space: 8 } }, children: runs(clean(x[1]), { bold: true, size: 23 }) })); continue; }
+    if ((x = /^\{\{SHOT:([FTM][\d.]+)\}\}$/.exec(tr))) {
       const s = m.shots[x[1]]; if (!s) continue;
       const img = new Image(); img.src = s.data; await img.decode();
-      const w = 600, h = Math.round(w * img.naturalHeight / img.naturalWidth);
+      let w = 600, h = Math.round(w * img.naturalHeight / img.naturalWidth); if (h > 760) { w = Math.round(w * 760 / h); h = 760; }
       kids.push(new D.Paragraph({ spacing: { before: 120 }, children: [new D.ImageRun({ type: "jpg", data: dataUrlToBytes(s.data), transformation: { width: w, height: h } })] }));
-      kids.push(new D.Paragraph({ spacing: { after: 160 }, children: runs(`[${fmtTime(s.t)}] ${s.caption || ""}`, { size: 18, color: "555555" }) }));
+      kids.push(new D.Paragraph({ spacing: { after: 160 }, children: runs(`${S.set.showTs && s.t != null ? "[" + fmtTime(s.t) + "] " : ""}${s.caption || ""}`, { size: 18, color: "555555" }) }));
       continue;
     }
     if ((x = /^(#{1,4})\s+(.*)$/.exec(tr))) { kids.push(new D.Paragraph({ heading: x[1].length <= 2 ? D.HeadingLevel.HEADING_1 : D.HeadingLevel.HEADING_2, spacing: { before: 240 }, children: runs(clean(x[2])) })); continue; }
@@ -717,7 +870,7 @@ async function deleteMeeting(m) {
 function tplFields(t) {
   return `
   <div class="grid2"><label class="f">언어<select name="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${t.lang === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-  <label class="f">스크린샷 최대<input type="number" name="shots" min="0" max="40" value="${t.shots}"></label></div>
+  <label class="f">스크린샷 최대 <span class="h">0 = 필요한 만큼</span><input type="number" name="shots" min="0" max="200" value="${+t.shots || 0}"></label></div>
   <label class="f">문체<input type="text" name="tone" value="${esc(t.tone)}"></label>
   <div class="grid2"><label class="f">머리말 항목<span class="h">한 줄에 하나 — 문서 위 표</span><textarea name="header" rows="5">${esc(t.header)}</textarea></label>
   <label class="f">섹션 순서<span class="h">"제목 — 쓰는 법" 한 줄에 하나</span><textarea name="sections" rows="5">${esc(t.sections)}</textarea></label></div>
@@ -728,7 +881,7 @@ function tplFields(t) {
   <label class="f">이 회사 회의록 예시<span class="h">예전에 쓴 회의록을 붙여넣으면 형식과 말투를 그대로 따라 해요</span><textarea name="example" rows="4">${esc(t.example)}</textarea></label>
   <label class="f">추가 지시<textarea name="instructions" rows="2">${esc(t.instructions)}</textarea></label>`;
 }
-function readTpl(fd, base) { return { ...base, lang: fd.lang, shots: Math.max(0, Math.min(40, +fd.shots || 0)), tone: fd.tone, header: fd.header, sections: fd.sections, actions: fd.actions, filename: fd.filename, glossary: fd.glossary, attendees: fd.attendees, example: fd.example, instructions: fd.instructions }; }
+function readTpl(fd, base) { return { ...base, lang: fd.lang, shots: Math.max(0, Math.min(200, +fd.shots || 0)), tone: fd.tone, header: fd.header, sections: fd.sections, actions: fd.actions, filename: fd.filename, glossary: fd.glossary, attendees: fd.attendees, example: fd.example, instructions: fd.instructions }; }
 function presetPicker() { return `<label class="f">프리셋으로 채우기<select id="presetSel"><option value="">— 선택 —</option>${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join("")}</select></label>`; }
 function bindPreset(fill) { $("#presetSel")?.addEventListener("change", e => { if (e.target.value) fill(tplFrom(e.target.value)); }); }
 function openTpl(title, html, onMount) {

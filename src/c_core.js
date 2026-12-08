@@ -41,7 +41,7 @@ const dataUrlToBytes = d => { const b = atob(d.split(",")[1]); const u = new Uin
 
 /* ---------- settings ---------- */
 const DEF = { mode: "api", anthKey: "", model: "claude-sonnet-5-5", balance: null, balanceAt: 0, companion: "https://claude.ai/artifact/CvwvpdFhVvKZq5DeWcSnsz", autoMinutes: true,
-  elKey: "", saveToScribe: true, gClient: "661348201590-j7v414qe2vvggm34lfa52urkjerecv74.apps.googleusercontent.com", gHint: "tate.g@tatestudio.one", privacy: "unlisted", sync: true, syncKeys: true, backupFolder: "17WLM_cIODO0CRzFFn9Ce7GpCt8tbkpkZ", keepLocal: !isMobile(), theme: "", setAt: 0 };
+  elKey: "", saveToScribe: true, gClient: "661348201590-j7v414qe2vvggm34lfa52urkjerecv74.apps.googleusercontent.com", gHint: "tate.g@tatestudio.one", privacy: "unlisted", sync: true, syncKeys: true, backupFolder: "17WLM_cIODO0CRzFFn9Ce7GpCt8tbkpkZ", keepLocal: !isMobile(), theme: "", setAt: 0, showTs: true };
 const S = {
   set: (() => { try { const v = { ...DEF, ...JSON.parse(localStorage.getItem("tm.settings") || "{}") }; if (!v.gClient) v.gClient = DEF.gClient; if (!v.companion) v.companion = DEF.companion; return v; } catch { return { ...DEF }; } })(),
   ws: null, meetings: [], cur: null, view: "home", filter: { co: null, pj: null }, q: "",
@@ -85,23 +85,23 @@ const PRESETS = {
   ko: { name: "기본 회의록 (한국어)", lang: "ko", tone: "개조식, 간결하고 공식적인 회사 회의록 문체 (~함, ~임 체)",
     header: "일시\n장소/방식\n참석자\n작성자",
     sections: "회의 개요 — 목적과 배경을 2~3문장으로\n주요 논의 내용 — 안건별 소제목 + 개조식, 누가 무엇을 말했는지 핵심만\n결정 사항 — 확정된 것만 번호 목록\n액션 아이템 — 표 (담당자 | 내용 | 기한)\n후속 일정 — 다음 회의, 마감일",
-    shots: 8, actions: "table", glossary: "", attendees: "", example: "", instructions: "", filename: "{date}_{project}_회의록" },
+    shots: 0, actions: "table", glossary: "", attendees: "", example: "", instructions: "", filename: "{date}_{project}_회의록" },
   en: { name: "Client meeting (English)", lang: "en", tone: "Clear, professional business English. Short paragraphs and bullets.",
     header: "Date\nLocation / Platform\nAttendees\nPrepared by",
     sections: "Purpose — one or two sentences\nDiscussion — one sub-heading per topic, bullets\nDecisions\nAction Items — table (Owner | Task | Due)\nOpen Questions\nNext Steps",
-    shots: 8, actions: "table", glossary: "", attendees: "", example: "", instructions: "", filename: "{date}_{project}_Meeting Minutes" },
+    shots: 0, actions: "table", glossary: "", attendees: "", example: "", instructions: "", filename: "{date}_{project}_Meeting Minutes" },
   caf: { name: "CAF / Admin — Record of Discussion", lang: "en", tone: "Formal Canadian Armed Forces staff writing: numbered paragraphs, plain language, no contractions, ranks and appointments as stated.",
     header: "Date/Time\nLocation\nChair\nPresent\nAbsent\nRecorder",
     sections: "Opening Remarks\nReview of Previous Action Items\nItems Discussed — numbered paragraphs (1., 2., a., b.)\nDecisions\nAction Items — table (OPI | Task | Suspense)\nNext Meeting",
-    shots: 4, actions: "table", glossary: "", attendees: "", example: "", instructions: "Use OPI for owners. Dates as DD Mmm YY (e.g. 07 Dec 26).", filename: "{date}_{project}_RoD" },
+    shots: 0, actions: "table", glossary: "", attendees: "", example: "", instructions: "Use OPI for owners. Dates as DD Mmm YY (e.g. 07 Dec 26).", filename: "{date}_{project}_RoD" },
   design: { name: "디자인 리뷰 (화면 중심)", lang: "ko", tone: "개조식, 화면/시안 단위로 정리",
     header: "일시\n리뷰 대상\n참석자\n작성자",
     sections: "리뷰 대상 — 무엇을 봤는지\n화면별 피드백 — 화면마다 스크린샷을 먼저 넣고 그 아래 피드백 개조식\n수정 요청 목록 — 표 (화면 | 수정 내용 | 담당 | 우선순위)\n결정 사항\n다음 단계",
-    shots: 16, actions: "table", glossary: "", attendees: "", example: "", instructions: "", filename: "{date}_{project}_디자인리뷰" },
+    shots: 0, actions: "table", glossary: "", attendees: "", example: "", instructions: "", filename: "{date}_{project}_디자인리뷰" },
   bi: { name: "한/영 병기 (Bilingual)", lang: "ko+en", tone: "각 섹션을 한국어로 쓰고 바로 아래 영어 번역을 붙임",
     header: "일시 / Date\n참석자 / Attendees\n작성자 / Prepared by",
     sections: "회의 개요 / Overview\n주요 논의 / Discussion\n결정 사항 / Decisions\n액션 아이템 / Action Items — 표\n다음 단계 / Next Steps",
-    shots: 8, actions: "table", glossary: "", attendees: "", example: "", instructions: "", filename: "{date}_{project}_Minutes" },
+    shots: 0, actions: "table", glossary: "", attendees: "", example: "", instructions: "", filename: "{date}_{project}_Minutes" },
 };
 const LANGS = { "ko": "한국어", "en": "English", "fr": "Français", "ko+en": "한/영 병기", "auto": "회의에서 주로 쓴 언어" };
 const COLORS = ["#0E6B58", "#2442C4", "#B4234A", "#9A5B00", "#6D3FC0", "#2F6F95", "#A23E8E", "#4A6B12"];

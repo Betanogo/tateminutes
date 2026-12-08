@@ -285,8 +285,8 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px)}
   .main{padding-bottom:110px}
 }
 @media print{
-  /* PDF = a compact A4 document: sections flow on, only headings/images are kept from splitting badly */
-  @page{size:A4 portrait;margin:14mm 13mm}
+  /* PDF = a compact US Letter document: sections flow on, only headings/images are kept from splitting badly */
+  @page{size:letter portrait;margin:0.55in 0.5in}
   html,body{background:#fff}
   body{font-size:10.5pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .top,.side,.left,.steps,.doc-tools,.mhead,.notice,.toast,.scrim,.figbtn,.foot,.pop,dialog{display:none!important}

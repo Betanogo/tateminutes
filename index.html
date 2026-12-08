@@ -564,7 +564,7 @@ async function signIn(kind, prompt) {
       },
       error_callback: e => rej(new Error(e?.type === "popup_closed" ? "Google 로그인 창이 닫혔어요" : (e?.message || "Google 로그인 실패"))),
     });
-    client.requestAccessToken({ prompt: prompt ?? (GA[key] ? "" : "consent") });
+    client.requestAccessToken({ prompt: prompt ?? "select_account" }); // Chrome would otherwise pick its default account (often not tate.g)
   });
 }
 const gSignIn = prompt => signIn("yt", prompt);
